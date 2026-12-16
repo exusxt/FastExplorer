@@ -1,0 +1,167 @@
+<UserControl x:Class="FastExplorer.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        Settings body for the content dialog. Grouped cards instead of one flat
+        checkbox stack: section caption, then one row per option with a title,
+        a hint and a right-aligned switch - the same card and label rhythm the
+        inspector and the transfer shelf use.
+    -->
+    <StackPanel Margin="0,4,0,0">
+
+        <!-- files -->
+        <TextBlock Text="FILES" Margin="2,8,0,4" Style="{StaticResource TextCaption}" />
+
+        <Border Background="{DynamicResource GlassRaisedBrush}"
+                BorderBrush="{DynamicResource GlassStrokeBrush}"
+                BorderThickness="1"
+                CornerRadius="10">
+            <StackPanel Margin="14,2,14,2">
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding ShowHidden, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Show hidden files and folders" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Also list items with the hidden attribute." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding ShowExtensions, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Show file extensions" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="budget.csv instead of budget." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding ConfirmDelete, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Ask before deleting" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Confirm before items go to the recycle bin." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+            </StackPanel>
+        </Border>
+
+        <!-- transfers -->
+        <TextBlock Text="TRANSFERS" Margin="2,14,0,4" Style="{StaticResource TextCaption}" />
+
+        <Border Background="{DynamicResource GlassRaisedBrush}"
+                BorderBrush="{DynamicResource GlassStrokeBrush}"
+                BorderThickness="1"
+                CornerRadius="10">
+            <StackPanel Margin="14,2,14,2">
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding VerifyAfterCopy, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Verify copies after copying" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Re-read the copied bytes to catch silent corruption." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding PreserveTimestamps, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Keep timestamps when copying" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Preserve the original created and modified times." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding PreserveAttributes, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Keep attributes when copying" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Carry over read-only, archive and hidden flags." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding OverwriteExisting, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Overwrite existing files" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Replace same-name files in the destination instead of asking." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+            </StackPanel>
+        </Border>
+
+        <!-- updates -->
+        <TextBlock Text="UPDATES" Margin="2,14,0,4" Style="{StaticResource TextCaption}" />
+
+        <Border Background="{DynamicResource GlassRaisedBrush}"
+                BorderBrush="{DynamicResource GlassStrokeBrush}"
+                BorderThickness="1"
+                CornerRadius="10">
+            <StackPanel Margin="14,2,14,2">
+                <ui:ToggleSwitch Margin="0,10,0,10"
+                                 IsChecked="{Binding AutoCheckUpdates, Mode=TwoWay}">
+                    <StackPanel>
+                        <TextBlock Text="Check for updates on startup" Style="{StaticResource TextBody}" />
+                        <TextBlock Text="Hints in the status bar when your channel has a newer release." Style="{StaticResource TextCaption}" />
+                    </StackPanel>
+                </ui:ToggleSwitch>
+                <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+
+                <!-- Updater state lives on the view model, the switches above on
+                     the settings object - swap DataContext for this block. -->
+                <StackPanel DataContext="{Binding Updates, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <Grid Margin="0,10,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Update channel" Style="{StaticResource TextBody}" />
+                            <TextBlock Text="Stable = normal releases. Beta = newest build, pre-releases included."
+                                       Style="{StaticResource TextCaption}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1"
+                                  Width="120"
+                                  Margin="12,0,0,0"
+                                  VerticalAlignment="Center"
+                                  ItemsSource="{Binding ChannelOptions}"
+                                  SelectedItem="{Binding Channel, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Height="1" Background="{DynamicResource GlassStrokeBrush}" />
+
+                    <TextBlock Text="{Binding StatusText}"
+                               Style="{StaticResource TextCaption}"
+                               TextWrapping="Wrap"
+                               MinHeight="16"
+                               Margin="0,10,0,0" />
+
+                    <ProgressBar Height="4"
+                                 Margin="0,6,0,0"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding Progress, Mode=OneWay}"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisible}}" />
+
+                    <DockPanel Margin="0,8,0,6">
+                        <Button DockPanel.Dock="Right"
+                                Margin="8,0,0,0"
+                                Padding="12,4"
+                                Content="All versions…"
+                                Command="{Binding ShowVersionsCommand}" />
+                        <Button DockPanel.Dock="Right"
+                                Padding="12,4"
+                                Content="Install latest"
+                                Command="{Binding InstallCommand}"
+                                CommandParameter="{Binding Latest}"
+                                Visibility="{Binding Latest, Converter={StaticResource NotNullToVisible}}" />
+                        <Button Padding="12,4"
+                                Content="Check for updates"
+                                Command="{Binding CheckCommand}" />
+                    </DockPanel>
+
+                    <TextBlock Text="{Binding InstalledLine}"
+                               Style="{StaticResource TextCaption}"
+                               Margin="0,0,0,10" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+    </StackPanel>
+</UserControl>

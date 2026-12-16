@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Program.Main owns startup so shell verbs can run windowless. -->
+    <StartupObject>FastExplorer.App.Program</StartupObject>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>FastExplorer.App</RootNamespace>
+    <AssemblyName>FastExplorer</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Only English framework satellite resources; keeps the MSI small. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FastExplorer.Core\FastExplorer.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <None Include="Assets\app.png" />
+  </ItemGroup>
+
+  <!-- The engine ships next to the exe (AppPaths.EngineExecutable). It is a
+       CMake build product (out/engine/bin), so it may not exist yet; an
+       explicit Content item - rather than a copy target after Build - keeps it
+       in the build output AND in `dotnet publish`, which only collects items
+       it knows about. CI builds the engine first, so the condition holds. -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\out\engine\bin\FastExplorer.Engine.exe')">
+    <Content Include="$(MSBuildThisFileDirectory)..\..\out\engine\bin\FastExplorer.Engine.exe"
+             Link="engine\FastExplorer.Engine.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

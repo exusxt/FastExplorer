@@ -1,0 +1,30 @@
+<Application x:Class="FastExplorer.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:app="clr-namespace:FastExplorer.App">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+                <!-- Palette as its own top-level entry: Palette.Apply swaps this
+                     dictionary in place, which raises the application-level
+                     resource change every DynamicResource listens for. -->
+                <ResourceDictionary Source="Themes/Tokens.dark.xaml" />
+                <ResourceDictionary Source="Themes/Tokens.xaml" />
+                <ResourceDictionary Source="Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Value converters used by the views. -->
+            <app:ZeroToCollapsedConverter x:Key="ZeroToCollapsed" />
+            <app:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+            <app:BoolToCollapsedConverter x:Key="BoolToCollapsed" />
+            <app:BoolToVisibleConverter x:Key="BoolToVisible" />
+            <app:EqualsToVisibleConverter x:Key="EqualsToVisible" />
+            <app:NotNullToVisibleConverter x:Key="NotNullToVisible" />
+            <app:NullToVisibleConverter x:Key="NullToVisible" />
+            <app:FractionToWidthConverter x:Key="FractionToWidth" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

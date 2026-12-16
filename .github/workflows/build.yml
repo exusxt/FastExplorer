@@ -1,0 +1,44 @@
+name: build
+
+# Every push and PR builds the native engine, the app and a runnable zip, so
+# there is always a fresh binary to hand to a tester without a local toolchain.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build engine (CMake + MSVC)
+        shell: pwsh
+        run: |
+          cmake -S src/FastExplorer.Engine.Native -B out/engine
+          cmake --build out/engine --config Release
+
+      - name: Build
+        run: dotnet build src/FastExplorer.App/FastExplorer.csproj -c Release
+
+      - name: Publish (self-contained win-x64)
+        run: dotnet publish src/FastExplorer.App/FastExplorer.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path publish\* -DestinationPath FastExplorer-ci-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FastExplorer-ci-win-x64
+          path: FastExplorer-ci-win-x64.zip
+          if-no-files-found: error

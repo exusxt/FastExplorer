@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Dark palette: mint accent on smoked glass. -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#79E6D6" />
+    <SolidColorBrush x:Key="AccentDeepBrush" Color="#3EC7B4" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2279E6D6" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#0B1F1C" />
+
+    <!--
+        Glass surfaces. The window itself is DWM Mica, so these brushes only add
+        contrast for content on top of it: never fully opaque, never blurred in
+        software (Mica already blurs the desktop behind the window).
+    -->
+    <!-- Raised cards (info box, shelf) carry text: at 25% alpha their tint
+         vanished behind a bright wallpaper's Mica and the labels blurred into
+         the surface. 40% keeps the glass while anchoring the contrast. -->
+    <SolidColorBrush x:Key="GlassRaisedBrush" Color="#66222A31" />
+    <SolidColorBrush x:Key="GlassSunkenBrush" Color="#2E1E252B" />
+    <SolidColorBrush x:Key="GlassHoverBrush" Color="#1622D3C4" />
+    <SolidColorBrush x:Key="GlassStrokeBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="GlassStrokeStrongBrush" Color="#38FFFFFF" />
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F6F5" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#AAB7BD" />
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#98A6AE" /> <!-- 6.5:1 on the dark glass -->
+    <SolidColorBrush x:Key="DangerBrush" Color="#F2776B" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#8FE3A2" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#F5C97B" />
+
+</ResourceDictionary>

@@ -1,0 +1,21 @@
+<Project>
+
+  <!--
+    Repository-wide defaults. Keep this small: anything that only applies to one
+    project belongs in that project's .csproj.
+  -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+
+    <!-- Product identity, consumed by the app, the installer and the CI workflow. -->
+    <Product>FastExplorer</Product>
+    <Company>FastExplorer contributors</Company>
+    <Copyright>Copyright (c) FastExplorer contributors. MIT licensed.</Copyright>
+    <VersionPrefix Condition="'$(VersionPrefix)' == '' Or '$(VersionPrefix)' == '1.0.0'">0.1.0</VersionPrefix>
+  </PropertyGroup>
+
+</Project>

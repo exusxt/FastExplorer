@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Headless smoke test for the shell: builds the real view models and windows,
+    produces a folder you can copy, and saves PNG renders. It does not replace
+    looking at the app, but it catches XAML crashes and binding regressions in CI.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>FastExplorer.UiProbe</RootNamespace>
+    <AssemblyName>UiProbe</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FastExplorer.App\FastExplorer.csproj" />
+  </ItemGroup>
+
+</Project>

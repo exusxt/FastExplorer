@@ -1,0 +1,144 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace FastExplorer.Core;
+
+/// <summary>
+/// Shell icons for first paint, then optional real thumbnails.
+/// <para>
+/// Icons are cached per extension (and once for folders), so listing a folder
+/// with 50,000 files decodes a few dozen bitmaps and shares them between rows.
+/// Thumbnails are requested only for the grid view and only one at a time, so
+/// browsing never waits for a slow shell extension.
+/// </para>
+/// </summary>
+[SupportedOSPlatform("windows")]
+public static class FileIcons
+{
+    private const uint ShgfiIcon = 0x0000_0100;
+    private const uint ShgfiLargeIcon = 0x0000_0000;
+    private const uint ShgfiThumbnail = 0x0000_0008;
+    private const uint ShgfiUseFileAttributes = 0x0000_0010;
+    private const uint ShgfiSysIconIndex = 0x0000_4000;
+    private const uint FileAttributeNormal = 0x0000_0080;
+    private const uint FileAttributeDirectory = 0x0000_0010;
+
+    private static readonly ConcurrentDictionary<string, ImageSource> Icons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The cached icon for a path. Cheap after the first call per extension, so
+    /// it is safe to bind directly from a data template.
+    /// </summary>
+    public static ImageSource GetIcon(string path, bool isDirectory)
+    {
+        // Drive roots must not share the folder key: the first folder listed
+        // caches its icon under "\" and every drive in This PC then shows a
+        // folder icon. A drive root gets its own key, so the shell returns the
+        // real drive icon.
+        var key = isDirectory ? (IsDriveRoot(path) ? path : @"\") : Path.GetExtension(path);
+        if (Icons.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var icon = LoadIcon(path, isDirectory);
+        Icons.TryAdd(key, icon);
+        return icon;
+    }
+
+    /// <summary>True for "C:\" style roots (the path a drive entry carries).</summary>
+    private static bool IsDriveRoot(string path) =>
+        path.Length == 3 && path[1] == ':' && path[2] == '\\';
+
+    /// <summary>
+    /// Asks the shell for a real thumbnail (pictures, videos, PDFs). Returns
+    /// null when Windows has no thumbnail, so the caller keeps the icon.
+    /// </summary>
+    public static Task<ImageSource?> GetThumbnailAsync(string path, bool isDirectory) =>
+        isDirectory ? Task.FromResult<ImageSource?>(null) : Task.Run(() => LoadThumbnail(path));
+
+    /// <summary>Drops the extension cache (used when the theme switches).</summary>
+    public static void ClearCache() => Icons.Clear();
+
+    private static ImageSource LoadIcon(string path, bool isDirectory)
+    {
+        var flags = ShgfiIcon | ShgfiLargeIcon | ShgfiUseFileAttributes;
+        var attributes = isDirectory ? FileAttributeDirectory : FileAttributeNormal;
+
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            // Ask for the generic file/folder icon of the shell instead of a
+            // path that no longer resolves.
+            flags |= ShgfiSysIconIndex;
+        }
+
+        if (SHGetFileInfoW(path, attributes, out var info, (uint)Marshal.SizeOf<ShFileInfo>(), flags) != IntPtr.Zero
+            && info.IconHandle != IntPtr.Zero)
+        {
+            var image = FromHandle(info.IconHandle);
+            DestroyImageList(info.IconHandle);
+            return image;
+        }
+
+        return new DrawingImage();
+    }
+
+    private static ImageSource? LoadThumbnail(string path)
+    {
+        try
+        {
+            var flags = ShgfiThumbnail | ShgfiUseFileAttributes;
+            if (SHGetFileInfoW(path, FileAttributeNormal, out var info, (uint)Marshal.SizeOf<ShFileInfo>(), flags) ==
+                IntPtr.Zero || info.IconHandle == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var image = FromHandle(info.IconHandle);
+            DestroyImageList(info.IconHandle);
+            return image;
+        }
+        catch (Exception exception) when (exception is COMException or ExternalException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static ImageSource FromHandle(IntPtr handle)
+    {
+        // Frozen bitmaps can be shared across rows and threads.
+        var source = Imaging.CreateBitmapSourceFromHIcon(handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        source.Freeze();
+        return source;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShFileInfo
+    {
+        public IntPtr IconHandle;
+        public int IconIndex;
+        public uint Attributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string DisplayName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string TypeName;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetFileInfoW")]
+    private static extern IntPtr SHGetFileInfoW(
+        string path,
+        uint fileAttributes,
+        out ShFileInfo fileInfo,
+        uint fileInfoSize,
+        uint flags);
+
+    // DestroyIcon lives in user32.dll, not shell32.dll; importing it from the
+    // wrong library throws EntryPointNotFoundException and leaves every icon
+    // binding empty.
+    [DllImport("user32.dll", EntryPoint = "DestroyIcon")]
+    private static extern bool DestroyImageList(IntPtr handle);
+}

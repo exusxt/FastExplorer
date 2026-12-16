@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FastExplorer — a fast, translucent file manager for Windows</title>
+<meta name="description" content="FastExplorer is a Windows file manager with tabs, a translucent Fluent shell and a native C++ copy engine built for NVMe and many small files." />
+<style>
+  :root {
+    --bg: #0d1512;
+    --panel: rgba(255, 255, 255, 0.055);
+    --stroke: rgba(255, 255, 255, 0.11);
+    --ink: #eef4f2;
+    --muted: #9fb3ad;
+    --accent: #2fbf9b;
+    --accent-ink: #06231c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(47, 191, 155, 0.18), transparent 60%),
+      radial-gradient(900px 500px at -10% 30%, rgba(80, 140, 255, 0.12), transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 28px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .brand .dot { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, var(--accent), #4f8cff); display: inline-block; }
+  h1 { font-size: clamp(34px, 5.4vw, 56px); line-height: 1.08; margin: 26px 0 14px; font-weight: 650; letter-spacing: -0.02em; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .sub { font-size: 18px; color: var(--muted); max-width: 640px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 30px; }
+  a.button {
+    display: inline-block; padding: 13px 26px; border-radius: 12px; text-decoration: none;
+    font-weight: 600; font-size: 15.5px;
+  }
+  a.primary { background: var(--accent); color: var(--accent-ink); }
+  a.primary:hover { filter: brightness(1.08); }
+  a.ghost { color: var(--ink); border: 1px solid var(--stroke); background: var(--panel); }
+  a.ghost:hover { border-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 14px; }
+  .shot {
+    margin: 44px 0 8px; border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--stroke); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin: 40px 0; }
+  .card { background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px; padding: 20px 20px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 16.5px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  h2 { font-size: 24px; margin: 46px 0 8px; letter-spacing: -0.01em; }
+  .channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-top: 18px; }
+  .tag { display: inline-block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 10px; margin-bottom: 10px; }
+  .tag.beta { color: #7fb4ff; border-color: #7fb4ff; }
+  code, pre { font-family: "Cascadia Code", Consolas, monospace; font-size: 13.5px; }
+  pre { background: rgba(0, 0, 0, 0.35); border: 1px solid var(--stroke); border-radius: 12px; padding: 14px 16px; overflow-x: auto; color: #cfe8e1; }
+  footer { margin: 56px 0 40px; padding-top: 22px; border-top: 1px solid var(--stroke); color: var(--muted); font-size: 14px; }
+  footer a { color: var(--ink); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="dot"></span> FastExplorer</div>
+      <h1>The file manager that treats<br /><em>copy speed</em> as a feature.</h1>
+      <p class="sub">
+        Tabs, breadcrumbs, a translucent Fluent shell — and a native C++20 copy
+        engine in its own process, tuned for NVMe and thousands of small files.
+        Portable, self-updating, Windows-first.
+      </p>
+      <div class="cta">
+        <a class="button primary" href="{{DOWNLOAD_URL}}">Download v{{VERSION}}</a>
+        <a class="button ghost" href="https://github.com/exusxt/FastExplorer/releases">All releases</a>
+        <span class="hint">Stable channel · unpack anywhere · no installer</span>
+      </div>
+      <div class="shot">
+        <img src="screenshots/app-light.png" alt="FastExplorer window: tabs, navigation rail, file list with search results, inspector" />
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <h3>Native copy engine</h3>
+        <p>C++20 worker pool behind a named pipe: <code>CopyFile2</code> fast path,
+        per-job progress, pause/resume/cancel — measured at 2.6× sequential on
+        13,500 small files.</p>
+      </div>
+      <div class="card">
+        <h3>Nothing overwritten silently</h3>
+        <p>Pasting onto existing files asks first: Replace all / Skip all /
+        Cancel, with skipped files counted in the result line.</p>
+      </div>
+      <div class="card">
+        <h3>Search that keeps up</h3>
+        <p>Instant filtering as you type, wildcards like <code>*.ps1</code>, an
+        optional walk into subfolders, and a banner that shows when you are
+        looking at results.</p>
+      </div>
+      <div class="card">
+        <h3>Real tabs &amp; glass</h3>
+        <p>Mica Alt backdrop, light/dark palette that follows Windows,
+        breadcrumb navigation with Ctrl+L path entry, tiles and details views.</p>
+      </div>
+    </section>
+
+    <h2>Channels: stable &amp; beta</h2>
+    <div class="channels">
+      <div class="card">
+        <span class="tag">Stable</span>
+        <p>Only releases marked as normal releases. The download button above
+        points here.</p>
+      </div>
+      <div class="card">
+        <span class="tag beta">Beta</span>
+        <p>The newest build, pre-releases included. Switch channels in
+        Settings → Updates; the app fetches the newest release of the channel
+        and offers it for install — or pick any older version to downgrade.</p>
+      </div>
+    </div>
+
+    <h2>Build it yourself</h2>
+    <pre>cmake -S src/FastExplorer.Engine.Native -B out/engine
+cmake --build out/engine --config Release
+dotnet publish src/FastExplorer.App/FastExplorer.csproj -c Release -r win-x64 --self-contained true</pre>
+    <p class="hint">Every push to <code>main</code> builds a runnable zip in
+    <a href="https://github.com/exusxt/FastExplorer/actions/workflows/build.yml">GitHub Actions</a>;
+    tagging <code>v0.1.0</code> publishes the release.</p>
+
+    <footer>
+      FastExplorer is <a href="https://github.com/exusxt/FastExplorer">open source under the MIT license</a>.
+      Source, issues and releases live on GitHub.
+    </footer>
+  </div>
+</body>
+</html>

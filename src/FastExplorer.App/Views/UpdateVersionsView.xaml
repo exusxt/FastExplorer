@@ -1,0 +1,65 @@
+<UserControl x:Class="FastExplorer.App.Views.UpdateVersionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Version list of the current channel. Every row is installable, older
+        releases included - installing an older one is the downgrade path.
+        DataContext is the UpdateViewModel.
+    -->
+    <StackPanel Margin="0,4,0,0">
+        <TextBlock Text="{Binding StatusText}"
+                   Style="{StaticResource TextCaption}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,6" />
+
+        <ListBox MaxHeight="300"
+                 ItemsSource="{Binding Versions}"
+                 SelectedItem="{Binding SelectedVersion}"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 Padding="0">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="2,4">
+                        <TextBlock Text="{Binding Version}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13" />
+                        <TextBlock Text="pre-release"
+                                   FontSize="12"
+                                   Margin="8,0,0,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Visibility="{Binding IsPrerelease, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding PublishedAt, StringFormat=' {0:yyyy-MM-dd}'}"
+                                   FontSize="12"
+                                   Margin="8,0,0,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <ProgressBar Height="4"
+                     Margin="0,10,0,0"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding Progress, Mode=OneWay}"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisible}}" />
+
+        <DockPanel Margin="0,10,0,4">
+            <Button DockPanel.Dock="Right"
+                    Content="Install selected"
+                    Padding="12,4"
+                    Command="{Binding InstallCommand}"
+                    CommandParameter="{Binding SelectedVersion}" />
+            <TextBlock Text="{Binding InstalledLine}"
+                       VerticalAlignment="Center"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        </DockPanel>
+
+        <TextBlock Text="Installing an older version downgrades FastExplorer. Your settings and files are not touched."
+                   Style="{StaticResource TextCaption}"
+                   TextWrapping="Wrap"
+                   Margin="0,4,0,0" />
+    </StackPanel>
+</UserControl>

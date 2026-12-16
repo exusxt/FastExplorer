@@ -1,0 +1,70 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:markup="clr-namespace:FastExplorer.App.Markup">
+
+    <!--
+        Design tokens from design/prototype.html. Everything visual in the app
+        references these; no control sets a colour inline. The colour values live
+        in Tokens.dark.xaml / Tokens.light.xaml, which use the same keys.
+    -->
+    <!--
+        No palette merged here: the palette lives in its own top-level merged
+        dictionary (App.xaml), because Palette.Apply replaces it. Replacing a
+        *nested* dictionary does not re-resolve DynamicResource expressions that
+        already resolved, so every element styled before the first swap kept its
+        old colour (white "This PC" text in light mode, ghost-grey toolbar
+        buttons).
+    -->
+
+    <SolidColorBrush x:Key="ShelfBorderBrush" Color="#5079E6D6" />
+
+    <sys:Double x:Key="RadiusSmall">6</sys:Double>
+    <sys:Double x:Key="RadiusMedium">10</sys:Double>
+    <sys:Double x:Key="RadiusLarge">14</sys:Double>
+    <sys:Double x:Key="RailWidth">232</sys:Double>
+    <sys:Double x:Key="ShelfHeight">136</sys:Double>
+
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+
+    <Style x:Key="TextCaption" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+    </Style>
+
+    <!-- Caption size, stronger ink: for labels on translucent cards, where the
+         tertiary grey disappears into the glass depending on the wallpaper. -->
+    <Style x:Key="TextCaptionStrong" TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+    <Style x:Key="TextBody" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+    </Style>
+
+    <Style x:Key="TextSecondary" TargetType="TextBlock" BasedOn="{StaticResource TextBody}">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+    <Style x:Key="TextTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+    </Style>
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource GlassRaisedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GlassStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{markup:Radius Large}" />
+    </Style>
+
+</ResourceDictionary>

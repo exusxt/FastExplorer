@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+.vscode/
+CMakeFiles/
+CMakeCache.txt
+out/
+
+# Local publish / packaging output
+publish/
+FastExplorer-*.zip
+SHA256SUMS.txt
+
+# Benchmark output (generated)
+bench/**/results.json
+bench/**/results/
+bench/**/corpus/
+bench/**/artifacts/
+
+# Local design captures (keep the checked-in reference only)
+design/*.local.png
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

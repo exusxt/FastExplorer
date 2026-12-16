@@ -1,0 +1,66 @@
+name: release
+
+# Pushing a tag like v0.1.0 or v0.2.0-beta.1 builds the engine and the app,
+# packages a self-contained zip plus SHA256SUMS.txt, and publishes a GitHub
+# release. The release's "pre-release" flag decides which updater channel sees
+# it (stable excludes pre-releases, beta includes them) and can be flipped
+# later on the releases page - the updater reads the flag live.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Read version from tag
+        id: ver
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          # 0.x is preview: ship it as a pre-release so it lands in the Beta
+          # channel only. The checkbox on the release page stays the source
+          # of truth afterwards and can move a release between channels.
+          $prerelease = if ($version -match '^\d+\.\d+\.\d+-' -or $version -match '^0\.') { 'true' } else { 'false' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
+
+      - name: Build engine (CMake + MSVC)
+        shell: pwsh
+        run: |
+          cmake -S src/FastExplorer.Engine.Native -B out/engine
+          cmake --build out/engine --config Release
+
+      - name: Publish (self-contained win-x64)
+        run: dotnet publish src/FastExplorer.App/FastExplorer.csproj -c Release -r win-x64 --self-contained true -o publish -p:Version=${{ steps.ver.outputs.version }}
+
+      - name: Package + checksums
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $zip = "FastExplorer-$version-win-x64.zip"
+          Compress-Archive -Path publish\* -DestinationPath $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          # Same "<sha256>  <file>" shape sha256sum -c expects; the in-app
+          # updater parses it too and refuses a mismatching download.
+          "$hash  $zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: FastExplorer ${{ steps.ver.outputs.version }}
+          prerelease: ${{ steps.ver.outputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            FastExplorer-${{ steps.ver.outputs.version }}-win-x64.zip
+            SHA256SUMS.txt

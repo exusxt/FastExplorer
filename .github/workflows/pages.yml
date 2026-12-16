@@ -1,0 +1,54 @@
+name: pages
+
+# Static site in docs/ -> GitHub Pages. The build step injects the current
+# release download link, so the landing page always points at the newest
+# package (it falls back to the releases page when nothing is published yet).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inject latest release link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          releases_json="$(gh api "repos/$repo/releases?per_page=10" || echo '[]')"
+          asset_url="$(printf '%s' "$releases_json" | jq -r '[.[] | select(.prerelease == false)] | first | .assets[]? | select(.name | endswith("-win-x64.zip")) | .browser_download_url' | head -n1)"
+          version="$(printf '%s' "$releases_json" | jq -r '[.[] | select(.prerelease == false)] | first | .tag_name // empty' | sed 's/^v//')"
+          if [ -z "$asset_url" ]; then
+            asset_url="https://github.com/$repo/releases"
+            version="none yet"
+          fi
+          sed -i "s|{{DOWNLOAD_URL}}|$asset_url|g; s|{{VERSION}}|$version|g" docs/index.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
