@@ -43,7 +43,10 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ steps.ver.outputs.version }}"
-          $text = Get-Content CHANGELOG.md -Raw
+          # -Encoding UTF8 matters: without it PS decodes the UTF-8 changelog
+          # with the ANSI codepage and every em dash turns into "â€”" in the
+          # release description.
+          $text = Get-Content CHANGELOG.md -Raw -Encoding UTF8
           # The `## [x.y.z]` section, up to the next section heading (or EOF).
           $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
           $m = [regex]::Match($text, $pattern)
