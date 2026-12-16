@@ -51,9 +51,10 @@ jobs:
           $zip = "FastExplorer-$version-win-x64.zip"
           Compress-Archive -Path publish\* -DestinationPath $zip
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-          # Same "<sha256>  <file>" shape sha256sum -c expects; the in-app
-          # updater parses it too and refuses a mismatching download.
-          "$hash  $zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+          # Same "<sha256>  <file>" shape sha256sum -c expects (LF endings, so
+          # coreutils accepts it); the in-app updater parses it too and refuses
+          # a mismatching download.
+          [System.IO.File]::WriteAllText("SHA256SUMS.txt", "$hash  $zip`n")
           Get-Content SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
