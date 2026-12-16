@@ -16,8 +16,16 @@ copy engine built for NVMe and many-small-file workloads.**
 
 ## Download
 
-Grab the zip from the [releases page](https://github.com/exusxt/FastExplorer/releases),
-unpack it anywhere (portable — no installer), run `FastExplorer.exe`.
+Two packages per release:
+
+- **Setup** — `FastExplorer-Setup-x.y.z.exe`, per-user install (no admin
+  rights), Start Menu entry and a normal "Uninstall" entry in Apps &
+  features. Recommended.
+- **Portable** — `FastExplorer-x.y.z-win-x64.zip`, unpack it anywhere and run
+  `FastExplorer.exe`; no installer, no traces outside its own folder.
+
+Both are on the [releases page](https://github.com/exusxt/FastExplorer/releases)
+and `SHA256SUMS.txt` covers them.
 
 The landing page on [GitHub Pages](https://exusxt.github.io/FastExplorer/) always
 links the current package.
@@ -102,8 +110,8 @@ description, so that file is the single source of truth for what changed.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| [`build.yml`](.github/workflows/build.yml) | push / PR to `main` | engine + app + runnable `FastExplorer-ci-win-x64.zip` artifact |
-| [`release.yml`](.github/workflows/release.yml) | tag `v*` | self-contained zip + `SHA256SUMS.txt`, published as a GitHub release (0.x and `-beta` tags are marked *pre-release* → Beta channel) |
+| [`build.yml`](.github/workflows/build.yml) | push / PR to `main` | engine + app + runnable `FastExplorer-ci-win-x64.zip` + Windows setup installer artifact |
+| [`release.yml`](.github/workflows/release.yml) | tag `v*` | self-contained zip + Windows setup installer + `SHA256SUMS.txt`, published as a GitHub release (0.x and `-beta` tags are marked *pre-release* → Beta channel) |
 | [`pages.yml`](.github/workflows/pages.yml) | push to `main` (docs) | deploys [`docs/`](docs/) to GitHub Pages with the current download link |
 
 To cut a release:
@@ -161,6 +169,7 @@ tools/
   UiProbe/                 UI regression probe (assertions + PNG renders)
 bench/                     copy-strategy benchmark harness
 docs/                      plan, engine contract, benchmarks, GitHub Pages site
+installer/                 Windows setup (Inno Setup 6)
 design/                    interactive visual prototype (design/prototype.html)
 ```
 

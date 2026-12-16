@@ -1,8 +1,9 @@
 name: pages
 
 # Static site in docs/ -> GitHub Pages. The build step injects the current
-# release download link, so the landing page always points at the newest
-# package (it falls back to the releases page when nothing is published yet).
+# release download links (portable zip and setup installer), so the landing
+# page always points at the newest packages (it falls back to the releases
+# page when nothing is published yet).
 on:
   push:
     branches: [main]
@@ -37,12 +38,16 @@ jobs:
           repo="${{ github.repository }}"
           releases_json="$(gh api "repos/$repo/releases?per_page=10" || echo '[]')"
           asset_url="$(printf '%s' "$releases_json" | jq -r '[.[] | select(.prerelease == false)] | first | .assets[]? | select(.name | endswith("-win-x64.zip")) | .browser_download_url' | head -n1)"
+          setup_url="$(printf '%s' "$releases_json" | jq -r '[.[] | select(.prerelease == false)] | first | .assets[]? | select(.name | startswith("FastExplorer-Setup-")) | .browser_download_url' | head -n1)"
           version="$(printf '%s' "$releases_json" | jq -r '[.[] | select(.prerelease == false)] | first | .tag_name // empty' | sed 's/^v//')"
           if [ -z "$asset_url" ]; then
             asset_url="https://github.com/$repo/releases"
             version="none yet"
           fi
-          sed -i "s|{{DOWNLOAD_URL}}|$asset_url|g; s|{{VERSION}}|$version|g" docs/index.html
+          if [ -z "$setup_url" ]; then
+            setup_url="$asset_url"
+          fi
+          sed -i "s|{{DOWNLOAD_URL}}|$asset_url|g; s|{{SETUP_URL}}|$setup_url|g; s|{{VERSION}}|$version|g" docs/index.html
 
       - uses: actions/configure-pages@v5
 

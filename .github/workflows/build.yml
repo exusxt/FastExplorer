@@ -37,8 +37,27 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path publish\* -DestinationPath FastExplorer-ci-win-x64.zip
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build setup installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                      "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc installer\FastExplorer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: FastExplorer-ci-win-x64
-          path: FastExplorer-ci-win-x64.zip
+          path: |
+            FastExplorer-ci-win-x64.zip
+            FastExplorer-Setup-*.exe
           if-no-files-found: error

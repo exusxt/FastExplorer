@@ -13,6 +13,7 @@ out/
 # Local publish / packaging output
 publish/
 FastExplorer-*.zip
+FastExplorer-Setup-*.exe
 SHA256SUMS.txt
 
 # Benchmark output (generated)

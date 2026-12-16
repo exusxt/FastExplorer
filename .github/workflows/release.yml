@@ -1,7 +1,8 @@
 name: release
 
 # Pushing a tag like v0.1.0 or v0.2.0-beta.1 builds the engine and the app,
-# packages a self-contained zip plus SHA256SUMS.txt, and publishes a GitHub
+# packages a self-contained zip plus a Windows setup installer and
+# SHA256SUMS.txt, and publishes a GitHub
 # release whose description is the matching entry from CHANGELOG.md (keep a
 # `## [x.y.z]` section ready before tagging; without one the workflow falls
 # back to GitHub's generated notes). The release's "pre-release" flag decides
@@ -69,17 +70,44 @@ jobs:
       - name: Publish (self-contained win-x64)
         run: dotnet publish src/FastExplorer.App/FastExplorer.csproj -c Release -r win-x64 --self-contained true -o publish -p:Version=${{ steps.ver.outputs.version }}
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build setup installer
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $numeric = ($version -split '[-+]')[0]
+          # choco installs machine-wide; resolve either location defensively.
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                      "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=$version" "/DMyAppNumeric=$numeric" installer\FastExplorer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          Get-Item "FastExplorer-Setup-*.exe" | ForEach-Object {
+            Write-Host "setup: $($_.Name) ($([math]::Round($_.Length / 1MB, 1)) MB)"
+          }
+
       - name: Package + checksums
         shell: pwsh
         run: |
           $version = "${{ steps.ver.outputs.version }}"
           $zip = "FastExplorer-$version-win-x64.zip"
           Compress-Archive -Path publish\* -DestinationPath $zip
-          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          $setup = (Get-Item "FastExplorer-Setup-*.exe" | Select-Object -First 1).Name
+          if (-not $setup) { throw "setup installer missing" }
           # Same "<sha256>  <file>" shape sha256sum -c expects (LF endings, so
           # coreutils accepts it); the in-app updater parses it too and refuses
-          # a mismatching download.
-          [System.IO.File]::WriteAllText("SHA256SUMS.txt", "$hash  $zip`n")
+          # a mismatching download. Both packages are listed.
+          $lines = foreach ($f in @($zip, $setup)) {
+            "$((Get-FileHash -Algorithm SHA256 $f).Hash.ToLowerInvariant())  $f"
+          }
+          [System.IO.File]::WriteAllText("SHA256SUMS.txt", (($lines -join "`n") + "`n"))
           Get-Content SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
@@ -92,4 +120,5 @@ jobs:
           generate_release_notes: ${{ steps.changelog.outputs.found != 'true' }}
           files: |
             FastExplorer-${{ steps.ver.outputs.version }}-win-x64.zip
+            FastExplorer-Setup-*.exe
             SHA256SUMS.txt

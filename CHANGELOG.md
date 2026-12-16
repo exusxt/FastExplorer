@@ -8,6 +8,15 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+### Added
+
+- **Windows setup** — `FastExplorer-Setup-0.1.1.exe` installs per-user (no
+  admin rights, Start Menu entry, optional desktop icon, standard entry in
+  Apps & features) and ships beside the portable zip on every release; the
+  archive stays the option for installs without a setup.
+
 ## [0.1.0] - 2026-12-16
 
 First public pre-release. Ships on the **Beta** channel; the Stable channel
@@ -51,5 +60,6 @@ stays empty until a release is published without the *pre-release* flag.
 Internal spike: engine smoke test, copy-strategy benchmark harness and the
 visual prototype this shell was built from. Not published as a release.
 
-[Unreleased]: https://github.com/exusxt/FastExplorer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/exusxt/FastExplorer/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/exusxt/FastExplorer/releases/tag/v0.1.1
 [0.1.0]: https://github.com/exusxt/FastExplorer/releases/tag/v0.1.0
