@@ -485,7 +485,8 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
             }
 
             // No releases yet: the versions list must say so instead of
-            // opening an empty dialog.
+            // showing an empty panel. With releases it appears inline inside
+            // this dialog (a second modal would fight over the same host).
             if (versions is not null)
             {
                 ClickElement(versions);
@@ -499,11 +500,37 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
                     Pump(TimeSpan.FromMilliseconds(200));
                 }
 
-                var versionsDialog = FindElement<FrameworkElement>(window, f =>
-                    f is Wpf.Ui.Controls.ContentDialog d && d.IsVisible
-                        && d.Title is string title && title.Contains("versions", StringComparison.OrdinalIgnoreCase));
+                var inline = FindElement<FrameworkElement>(dialog,
+                    e => e.GetType().Name == "UpdateVersionsView");
                 Console.WriteLine($"updates-versions: count={model.Updates.Versions.Count} "
-                    + $"dialog={versionsDialog is not null} status={model.Updates.StatusText}");
+                    + $"visible={model.Updates.IsVersionsVisible} inline={inline is not null} "
+                    + $"status={model.Updates.StatusText}");
+
+                // Capture the UPDATES card itself (it sits below the fold).
+                var scroller = FindElement<System.Windows.Controls.ScrollViewer>(dialog,
+                    s => s.Content is FastExplorer.App.Views.SettingsView);
+                if (scroller is null)
+                {
+                    Console.WriteLine("settings-scroll: outer scroller not found");
+                }
+                else
+                {
+                    scroller.UpdateLayout();
+                    scroller.ScrollToVerticalOffset(double.MaxValue);
+                    scroller.UpdateLayout();
+                    Pump(TimeSpan.FromMilliseconds(300));
+                    Console.WriteLine($"settings-scroll: h={scroller.ScrollableHeight} at={scroller.VerticalOffset}");
+                }
+
+                Render(window, Path.Combine(output, $"settings-updates-{mode}.png"));
+
+                // Hide again so the settings dialog is back to its compact
+                // form when Save is clicked below.
+                if (model.Updates.IsVersionsVisible)
+                {
+                    ClickElement(versions);
+                    Pump(TimeSpan.FromMilliseconds(300));
+                }
             }
 
             if (save is not null)

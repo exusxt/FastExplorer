@@ -39,6 +39,10 @@ public sealed partial class UpdateViewModel : ObservableObject
     [ObservableProperty]
     private UpdateRelease? _selectedVersion;
 
+    /// <summary>Inline version list under the UPDATES card (no second modal).</summary>
+    [ObservableProperty]
+    private bool _isVersionsVisible;
+
     public UpdateViewModel(Settings settings)
     {
         _settings = settings;
@@ -47,9 +51,6 @@ public sealed partial class UpdateViewModel : ObservableObject
         _initializing = false;
         Progress = -1;
     }
-
-    /// <summary>Host for the versions dialog (the window's ContentDialogHost).</summary>
-    public Wpf.Ui.Controls.ContentDialogHost? DialogHost { get; set; }
 
     public ObservableCollection<UpdateRelease> Versions { get; } = [];
 
@@ -119,14 +120,20 @@ public sealed partial class UpdateViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Full release list of the channel with an install button: every entry
-    /// can be installed, older ones included - that is the downgrade path.
+    /// Fills the inline version list of the channel and toggles it: every
+    /// entry is installable, older ones included - that is the downgrade path.
     /// </summary>
     [RelayCommand]
     public async Task ShowVersionsAsync()
     {
         if (IsBusy)
         {
+            return;
+        }
+
+        if (IsVersionsVisible)
+        {
+            IsVersionsVisible = false;
             return;
         }
 
@@ -155,13 +162,11 @@ public sealed partial class UpdateViewModel : ObservableObject
             IsBusy = false;
         }
 
-        if (Versions.Count == 0)
+        if (Versions.Count > 0)
         {
-            return; // the status line already explains it
+            SelectedVersion ??= Versions[0];
+            IsVersionsVisible = true;
         }
-
-        SelectedVersion ??= Versions[0];
-        await ShowVersionsDialogAsync();
     }
 
     /// <summary>Downloads, verifies and stages a release, then restarts into it.</summary>
@@ -233,30 +238,6 @@ public sealed partial class UpdateViewModel : ObservableObject
             // Offline or rate-limited must stay invisible: startup is not the
             // place where the updater gets to interrupt.
         }
-    }
-
-    private async Task ShowVersionsDialogAsync()
-    {
-        if (DialogHost is null)
-        {
-            return;
-        }
-
-        var view = new Views.UpdateVersionsView { DataContext = this };
-        var dialog = new Wpf.Ui.Controls.ContentDialog
-        {
-            Title = $"{Channel.DisplayName()} versions",
-            CloseButtonText = "Close",
-            Content = new System.Windows.Controls.ScrollViewer
-            {
-                Content = view,
-                MaxHeight = 420,
-                VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
-            },
-            DialogHostEx = DialogHost,
-        };
-
-        await dialog.ShowAsync();
     }
 
     private static string Reason(Exception exception) => exception switch

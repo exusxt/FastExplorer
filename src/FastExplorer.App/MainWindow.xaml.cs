@@ -37,7 +37,6 @@ public partial class MainWindow
         InputBindings.Add(new KeyBinding(new RelayCommand(BeginPathEdit), Key.L, ModifierKeys.Control));
 
         model.DialogHost = MainHost;
-        model.Updates.DialogHost = MainHost;
         // Switching theme recreates the DWM backdrop, so ask for Mica again.
         model.PaletteChanged += (_, _) =>
             Wpf.Ui.Controls.WindowBackdrop.ApplyBackdrop(this, Wpf.Ui.Controls.WindowBackdropType.Mica);

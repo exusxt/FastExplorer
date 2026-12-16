@@ -51,10 +51,9 @@
                     Padding="12,4"
                     Command="{Binding InstallCommand}"
                     CommandParameter="{Binding SelectedVersion}" />
-            <TextBlock Text="{Binding InstalledLine}"
-                       VerticalAlignment="Center"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- The section already shows the installed version above; this
+                 spacer only keeps the button right-aligned. -->
+            <Grid />
         </DockPanel>
 
         <TextBlock Text="Installing an older version downgrades FastExplorer. Your settings and files are not touched."

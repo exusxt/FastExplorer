@@ -1,7 +1,8 @@
 <UserControl x:Class="FastExplorer.App.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:FastExplorer.App.Views">
     <!--
         Settings body for the content dialog. Grouped cards instead of one flat
         checkbox stack: section caption, then one row per option with a title,
@@ -159,6 +160,12 @@
                     <TextBlock Text="{Binding InstalledLine}"
                                Style="{StaticResource TextCaption}"
                                Margin="0,0,0,10" />
+
+                    <!-- Inline version list: every row installable, older
+                         releases included - the downgrade path. Inside this
+                         dialog on purpose: a second modal over the settings
+                         dialog would fight over the same host. -->
+                    <views:UpdateVersionsView Visibility="{Binding IsVersionsVisible, Converter={StaticResource BoolToVisible}}" />
                 </StackPanel>
             </StackPanel>
         </Border>
