@@ -1,0 +1,55 @@
+# Changelog
+
+Notable changes to FastExplorer are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases follow
+[Semantic Versioning](https://semver.org/). The release workflow copies the
+section matching the tag into the GitHub release description, so keep the
+entry for a version complete **before** tagging it.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-16
+
+First public pre-release. Ships on the **Beta** channel; the Stable channel
+stays empty until a release is published without the *pre-release* flag.
+
+### Added
+
+- **Shell** — navigation tabs with per-tab history, breadcrumbs plus Ctrl+L
+  path entry, navigation rail with pinned folders, This PC with drive sizes,
+  tiles and details views with sortable columns, inspector sidebar, light and
+  dark Mica Alt themes.
+- **Copy engine** — C++20 engine in its own process (named-pipe control,
+  shared-memory progress) with a worker pool and the `CopyFile2` fast path;
+  staged next to the app in local builds and released packages alike.
+- **Transfers** — shelf with per-job progress, pause/resume/cancel, and a
+  conflict dialog: nothing is overwritten by default — Replace all / Skip all /
+  Cancel, with skipped files counted in the finished message.
+- **Search** — instant filter while typing, wildcards (`*.ps1`,
+  `report?.txt`), optional subfolder walk with cancellation, and a banner that
+  marks the rows as search results.
+- **Settings** — grouped dialog for files, transfers and updates; persisted to
+  `%LOCALAPPDATA%\FastExplorer\settings.json`.
+- **Self-updater** — stable/beta channels fed by GitHub Releases, install with
+  SHA256 verification and a staged restart, downgrade through the version
+  list, quiet startup hint.
+- **Quality** — UiProbe regression suite (light and dark themes), GitHub
+  Actions for build artifacts, tag-driven releases with `SHA256SUMS.txt`, and
+  a GitHub Pages landing page.
+
+### Fixed
+
+- Palette swap no longer leaves stale colors behind (invisible "This PC"
+  label, toolbar buttons that looked inactive).
+- Engine move path honours the overwrite flag instead of replacing
+  unconditionally; the single-instance listener backs off instead of spinning
+  at 100 % CPU; late progress events can no longer overwrite a finished
+  transfer's state.
+
+## [0.1.0-beta] - 2026-12-13
+
+Internal spike: engine smoke test, copy-strategy benchmark harness and the
+visual prototype this shell was built from. Not published as a release.
+
+[Unreleased]: https://github.com/exusxt/FastExplorer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/exusxt/FastExplorer/releases/tag/v0.1.0

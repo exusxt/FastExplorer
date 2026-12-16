@@ -96,6 +96,10 @@ dotnet run --project tools/UiProbe/UiProbe.csproj -c Release -- artifacts/probe 
 
 ## Releases & CI
 
+Full release notes live in [`CHANGELOG.md`](CHANGELOG.md) — the release
+workflow copies the matching `## [x.y.z]` section into the GitHub release
+description, so that file is the single source of truth for what changed.
+
 | Workflow | Trigger | What it does |
 |---|---|---|
 | [`build.yml`](.github/workflows/build.yml) | push / PR to `main` | engine + app + runnable `FastExplorer-ci-win-x64.zip` artifact |
@@ -105,6 +109,10 @@ dotnet run --project tools/UiProbe/UiProbe.csproj -c Release -- artifacts/probe 
 To cut a release:
 
 ```powershell
+# 1. move the [Unreleased] items into a new "## [x.y.z] - date" section
+#    in CHANGELOG.md and commit
+# 2. tag - the workflow builds and publishes, using that section as the
+#    release description
 git tag v0.1.0
 git push origin v0.1.0
 ```

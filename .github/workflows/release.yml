@@ -2,9 +2,12 @@ name: release
 
 # Pushing a tag like v0.1.0 or v0.2.0-beta.1 builds the engine and the app,
 # packages a self-contained zip plus SHA256SUMS.txt, and publishes a GitHub
-# release. The release's "pre-release" flag decides which updater channel sees
-# it (stable excludes pre-releases, beta includes them) and can be flipped
-# later on the releases page - the updater reads the flag live.
+# release whose description is the matching entry from CHANGELOG.md (keep a
+# `## [x.y.z]` section ready before tagging; without one the workflow falls
+# back to GitHub's generated notes). The release's "pre-release" flag decides
+# which updater channel sees it (stable excludes pre-releases, beta includes
+# them) and can be flipped later on the releases page - the updater reads the
+# flag live.
 on:
   push:
     tags:
@@ -35,6 +38,23 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
 
+      - name: Extract changelog entry for this version
+        id: changelog
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $text = Get-Content CHANGELOG.md -Raw
+          # The `## [x.y.z]` section, up to the next section heading (or EOF).
+          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
+          $m = [regex]::Match($text, $pattern)
+          if ($m.Success) {
+            [System.IO.File]::WriteAllText("release-body.md", $m.Value.Trim() + "`n")
+            "found=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "found=false" >> $env:GITHUB_OUTPUT
+            Write-Host "::warning::No CHANGELOG.md entry for $version - falling back to generated notes"
+          }
+
       - name: Build engine (CMake + MSVC)
         shell: pwsh
         run: |
@@ -61,7 +81,10 @@ jobs:
         with:
           name: FastExplorer ${{ steps.ver.outputs.version }}
           prerelease: ${{ steps.ver.outputs.prerelease }}
-          generate_release_notes: true
+          # The release description is the changelog entry; generated notes
+          # are only the fallback when no entry was written for this tag.
+          body_path: ${{ steps.changelog.outputs.found == 'true' && 'release-body.md' || '' }}
+          generate_release_notes: ${{ steps.changelog.outputs.found != 'true' }}
           files: |
             FastExplorer-${{ steps.ver.outputs.version }}-win-x64.zip
             SHA256SUMS.txt
