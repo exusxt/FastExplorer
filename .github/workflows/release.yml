@@ -48,7 +48,9 @@ jobs:
           $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
           $m = [regex]::Match($text, $pattern)
           if ($m.Success) {
-            [System.IO.File]::WriteAllText("release-body.md", $m.Value.Trim() + "`n")
+            # The runner checks out CRLF; release bodies get clean LF.
+            $body = $m.Value.Trim() -replace "`r", ""
+            [System.IO.File]::WriteAllText("release-body.md", $body + "`n")
             "found=true" >> $env:GITHUB_OUTPUT
           } else {
             "found=false" >> $env:GITHUB_OUTPUT
