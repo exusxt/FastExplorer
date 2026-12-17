@@ -41,7 +41,14 @@ public static class FileIcons
         // caches its icon under "\" and every drive in This PC then shows a
         // folder icon. A drive root gets its own key, so the shell returns the
         // real drive icon.
-        var key = isDirectory ? (IsDriveRoot(path) ? path : @"\") : Path.GetExtension(path);
+        //
+        // Shell paths (MTP devices, storage volumes, CLSID folders) have no
+        // extension and no directory on disk: they get a per-path key so a
+        // failed lookup can never poison the shared "\" folder key with an
+        // empty image either.
+        var key = ShellNamespace.IsShellPath(path)
+            ? "shell\u001f" + (isDirectory ? 'd' : 'f') + "\u001f" + path
+            : isDirectory ? (IsDriveRoot(path) ? path : @"\") : Path.GetExtension(path);
         if (Icons.TryGetValue(key, out var cached))
         {
             return cached;
@@ -68,6 +75,15 @@ public static class FileIcons
 
     private static ImageSource LoadIcon(string path, bool isDirectory)
     {
+        if (ShellNamespace.IsShellPath(path))
+        {
+            // SHParseDisplayName understands ::-chains, so SHGetFileInfo (no
+            // SHGFI_USEFILEATTRIBUTES) resolves the real item and returns the
+            // device's or volume's actual icon; never an empty image.
+            var shellIcon = ShellIcon(path);
+            return shellIcon ?? GenericIcon(isDirectory);
+        }
+
         var flags = ShgfiIcon | ShgfiLargeIcon | ShgfiUseFileAttributes;
         var attributes = isDirectory ? FileAttributeDirectory : FileAttributeNormal;
 
@@ -84,6 +100,51 @@ public static class FileIcons
             var image = FromHandle(info.IconHandle);
             DestroyImageList(info.IconHandle);
             return image;
+        }
+
+        return GenericIcon(isDirectory);
+    }
+
+    /// <summary>The item's own icon through the shell's path parser (CLSID/MTP chains included).</summary>
+    private static ImageSource? ShellIcon(string path)
+    {
+        try
+        {
+            if (SHGetFileInfoW(path, 0, out var info, (uint)Marshal.SizeOf<ShFileInfo>(), ShgfiIcon | ShgfiLargeIcon)
+                != IntPtr.Zero
+                && info.IconHandle != IntPtr.Zero)
+            {
+                var image = FromHandle(info.IconHandle);
+                DestroyImageList(info.IconHandle);
+                return image;
+            }
+        }
+        catch (Exception exception) when (exception is ExternalException or COMException or IOException)
+        {
+            // fall through to the generic icon
+        }
+
+        return null;
+    }
+
+    /// <summary>The shell's generic folder/file icon, requested by attribute so it always resolves.</summary>
+    private static ImageSource GenericIcon(bool isDirectory)
+    {
+        try
+        {
+            var attributes = isDirectory ? FileAttributeDirectory : FileAttributeNormal;
+            if (SHGetFileInfoW("generic", attributes, out var info, (uint)Marshal.SizeOf<ShFileInfo>(),
+                    ShgfiIcon | ShgfiLargeIcon | ShgfiUseFileAttributes) != IntPtr.Zero
+                && info.IconHandle != IntPtr.Zero)
+            {
+                var image = FromHandle(info.IconHandle);
+                DestroyImageList(info.IconHandle);
+                return image;
+            }
+        }
+        catch (Exception exception) when (exception is ExternalException or COMException or IOException)
+        {
+            // last resort below
         }
 
         return new DrawingImage();

@@ -362,6 +362,43 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
         {
             Console.WriteLine("crumbs: " + string.Join("\\", model.SelectedTab!.Breadcrumbs.Select(c => c.Label)));
 
+            // Shell paths (MTP device / CLSID folder) must return a real icon
+            // and must not poison the shared folder-icon cache on failure.
+            var shellIcon = FileIcons.GetIcon("::{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", true);
+            var fsFolderIcon = FileIcons.GetIcon(@"C:\Windows", true);
+            bool IsEmptyIcon(System.Windows.Media.ImageSource image) =>
+                image is System.Windows.Media.DrawingImage drawing && drawing.Drawing is null;
+            Console.WriteLine($"icon-shell: shellEmpty={IsEmptyIcon(shellIcon)} fsEmpty={IsEmptyIcon(fsFolderIcon)}");
+            if (IsEmptyIcon(shellIcon) || IsEmptyIcon(fsFolderIcon))
+                throw new InvalidOperationException("shell/fs folder icon is empty");
+
+            // Explorer-style address bar: a deep path collapses to first +
+            // "…" + the tail; a wide bar shows every crumb again.
+            model.Navigate(sample);
+            var allCrumbs = model.SelectedTab!.Breadcrumbs.ToList();
+            if (allCrumbs.Count < 3)
+            {
+                Console.WriteLine($"crumb-overflow: skipped (crumbs={allCrumbs.Count})");
+            }
+            else
+            {
+                model.UpdateVisibleCrumbs(160);
+                var collapsedCrumbs = model.VisibleCrumbs.ToList();
+                var hasOverflow = collapsedCrumbs.Any(c => c.Label == "\u2026");
+                var keepsTail = collapsedCrumbs.Count > 0
+                    && collapsedCrumbs[^1].Path == allCrumbs[^1].Path;
+                model.UpdateVisibleCrumbs(4000);
+                var expandedCrumbs = model.VisibleCrumbs.ToList();
+                var fullAgain = expandedCrumbs.Count == allCrumbs.Count;
+                Console.WriteLine($"crumb-overflow: crumbs={allCrumbs.Count} collapsed={collapsedCrumbs.Count} "
+                    + $"overflow={hasOverflow} keepsTail={keepsTail} expanded={expandedCrumbs.Count} fullAgain={fullAgain}");
+                if (!hasOverflow || !keepsTail || !fullAgain)
+                    throw new InvalidOperationException("breadcrumb overflow collapse failed");
+            }
+
+            var crumbBar = window.FindName("CrumbsScroll") as FrameworkElement;
+            model.UpdateVisibleCrumbs(crumbBar?.ActualWidth ?? 4000);
+
             var activeRail = model.KnownFolders.Concat(model.Drives).Concat(model.Pins)
                 .Where(i => i.IsActive).Select(i => i.Label).ToArray();
             Console.WriteLine($"rail: active=[{string.Join(",", activeRail)}] path={model.SelectedTab.Path}");

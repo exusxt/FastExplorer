@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,6 +11,7 @@ namespace FastExplorer.App;
 public partial class MainWindow
 {
     private readonly MainViewModel _model;
+    private TabSession? _hookedCrumbTab;
 
     /// <summary>The view model this window was constructed with.</summary>
     internal MainViewModel Model => _model;
@@ -47,7 +49,49 @@ public partial class MainWindow
         // Switching theme recreates the DWM backdrop, so ask for Mica again.
         model.PaletteChanged += (_, _) =>
             Wpf.Ui.Controls.WindowBackdrop.ApplyBackdrop(this, Wpf.Ui.Controls.WindowBackdropType.Mica);
+        // Explorer-style address bar: which crumbs are visible depends on the
+        // bar's width (long paths collapse to a "…" popup) and on the path.
+        CrumbsScroll.SizeChanged += (_, _) => RefreshVisibleCrumbs();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.SelectedTab))
+            {
+                HookSelectedTab();
+            }
+        };
+        Loaded += (_, _) => HookSelectedTab();
     }
+
+    private void HookSelectedTab()
+    {
+        if (ReferenceEquals(_hookedCrumbTab, _model.SelectedTab))
+        {
+            return;
+        }
+
+        if (_hookedCrumbTab is not null)
+        {
+            _hookedCrumbTab.PropertyChanged -= OnCrumbTabPropertyChanged;
+        }
+
+        _hookedCrumbTab = _model.SelectedTab;
+        if (_hookedCrumbTab is not null)
+        {
+            _hookedCrumbTab.PropertyChanged += OnCrumbTabPropertyChanged;
+        }
+
+        RefreshVisibleCrumbs();
+    }
+
+    private void OnCrumbTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabSession.Breadcrumbs))
+        {
+            RefreshVisibleCrumbs();
+        }
+    }
+
+    private void RefreshVisibleCrumbs() => _model.UpdateVisibleCrumbs(CrumbsScroll.ActualWidth);
 
     private void OnTabMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -99,8 +143,32 @@ public partial class MainWindow
     {
         if (sender is Button { Tag: string path })
         {
+            if (path == MainViewModel.CrumbOverflowPath)
+            {
+                ShowCrumbOverflowMenu((Button)sender);
+                return;
+            }
+
             _model.NavigateToBreadcrumb(path);
         }
+    }
+
+    /// <summary>Explorer's "…" popup: the path segments hidden by the collapse.</summary>
+    private void ShowCrumbOverflowMenu(Button anchor)
+    {
+        var menu = new ContextMenu
+        {
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
+            PlacementTarget = anchor,
+        };
+        foreach (var crumb in _model.HiddenCrumbs)
+        {
+            var item = new MenuItem { Header = crumb.Label, Tag = crumb.Path };
+            item.Click += (_, _) => _model.NavigateToBreadcrumb((string)item.Tag!);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
     }
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)

@@ -375,10 +375,22 @@ public sealed class FileSystemService
             // levels) is either pretty-printed or dropped - the address bar
             // must never show unusable text.
             var parts = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            var chain = string.Empty;
+            var cursor = 0;
             foreach (var part in parts)
             {
-                chain = chain.Length == 0 ? part : chain + "\\" + part;
+                // Rebuild the chain as the raw prefix of the ORIGINAL path
+                // (not chain + "\\" + part): device paths contain \\"\\?\\"
+                // sequences whose collapsed rebuild would no longer match
+                // the item paths the shell reports - which is exactly what
+                // made the device name unresolvable in the address bar.
+                var at = path.IndexOf(part, cursor, StringComparison.Ordinal);
+                if (at < 0)
+                {
+                    at = cursor;
+                }
+
+                cursor = at + part.Length;
+                var chain = path[..cursor];
 
                 // Device chains hang under the This PC CLSID; that segment is
                 // already the leading "This PC" crumb (compare the path, not

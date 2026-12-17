@@ -195,7 +195,7 @@
                                   HorizontalScrollBarVisibility="Hidden"
                                   VerticalScrollBarVisibility="Disabled"
                                   MouseLeftButtonDown="OnPathBarMouseDown">
-                        <ItemsControl ItemsSource="{Binding SelectedTab.Breadcrumbs}">
+                        <ItemsControl ItemsSource="{Binding VisibleCrumbs}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Orientation="Horizontal" />

@@ -8,6 +8,26 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+### Fixed
+
+- **MTP devices and storage volumes show their real icon** — shell paths
+  (`::{CLSID}` chains) have no extension and no directory on disk, so the
+  icon lookup failed and cached an empty image under the shared folder key
+  (blank icons for every folder afterwards). Shell paths now get per-path
+  cache keys and resolve through the shell's path parser, with the generic
+  folder/file icon as a guaranteed fallback — never an empty one.
+- **The address bar shows the device and storage names again** — breadcrumb
+  chains were rebuilt with collapsed separators, so `\\?\` device paths no
+  longer matched the item paths the shell reports and the device segment
+  resolved to nothing. Chains are now rebuilt as raw prefixes of the
+  original path: `This PC \ Device Name \ Internal Storage \ DCIM \ ...`.
+- **Long paths get Explorer's overflow treatment** — the address bar keeps
+  the first crumb and as many end-of-path crumbs as fit and collapses the
+  middle into a "…" popup listing the hidden segments (click one to
+  navigate there), instead of running off-screen.
+
 ## [0.2.1] - 2026-12-17
 
 ### Fixed

@@ -223,6 +223,93 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void NavigateToBreadcrumb(string path) => Navigate(path);
 
+    /// <summary>Sentinel path of the "…" overflow crumb (opens the hidden segments menu).</summary>
+    public const string CrumbOverflowPath = "\u2026";
+
+    /// <summary>
+    /// The crumbs actually rendered in the address bar: the full chain when
+    /// it fits, otherwise first + "…" + the tail that fits (Explorer-style
+    /// middle collapse - long paths stay readable instead of overflowing
+    /// off-screen).
+    /// </summary>
+    public ObservableCollection<Breadcrumb> VisibleCrumbs { get; } = [];
+
+    private readonly List<Breadcrumb> _hiddenCrumbs = [];
+
+    /// <summary>The segments hidden behind the "…" crumb, in path order.</summary>
+    public IReadOnlyList<Breadcrumb> HiddenCrumbs => _hiddenCrumbs;
+
+    /// <summary>Recomputes <see cref="VisibleCrumbs"/> for the given bar width (view calls on resize/navigation).</summary>
+    public void UpdateVisibleCrumbs(double availableWidth)
+    {
+        var all = SelectedTab?.Breadcrumbs;
+        VisibleCrumbs.Clear();
+        _hiddenCrumbs.Clear();
+        if (all is null || all.Count == 0)
+        {
+            return;
+        }
+
+        // Not measured yet (layout pass pending): show everything.
+        if (availableWidth < 80)
+        {
+            foreach (var crumb in all)
+            {
+                VisibleCrumbs.Add(crumb);
+            }
+
+            return;
+        }
+
+        const double perCharacter = 7.2; // 13 px regular text
+        const double chrome = 28; // padding, separator, click target
+        double Used(Breadcrumb crumb) => (crumb.Label?.Length ?? 0) * perCharacter + chrome;
+
+        if (all.Sum(Used) <= availableWidth)
+        {
+            foreach (var crumb in all)
+            {
+                VisibleCrumbs.Add(crumb);
+            }
+
+            return;
+        }
+
+        // Explorer behaviour: keep the first crumb, collapse the middle, keep
+        // as many tail crumbs as fit (the end of the path matters most).
+        var tail = new List<Breadcrumb>();
+        var used = Used(all[0]) + chrome; // first crumb + overflow slot
+        for (var i = all.Count - 1; i >= 1; i--)
+        {
+            var width = Used(all[i]);
+            if (tail.Count > 0 && used + width > availableWidth)
+            {
+                break;
+            }
+
+            tail.Add(all[i]);
+            used += width;
+        }
+
+        tail.Reverse();
+        var hiddenCount = all.Count - 1 - tail.Count;
+        VisibleCrumbs.Add(all[0]);
+        if (hiddenCount > 0)
+        {
+            for (var i = 1; i <= hiddenCount; i++)
+            {
+                _hiddenCrumbs.Add(all[i]);
+            }
+
+            VisibleCrumbs.Add(new Breadcrumb(CrumbOverflowPath, CrumbOverflowPath));
+        }
+
+        foreach (var crumb in tail)
+        {
+            VisibleCrumbs.Add(crumb);
+        }
+    }
+
     /// <summary>Address bar commit (Enter in the path box): navigates when the text is a real folder.</summary>
     public void NavigateToPathText(string text)
     {
