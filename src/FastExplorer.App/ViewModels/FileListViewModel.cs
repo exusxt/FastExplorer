@@ -154,6 +154,13 @@ public sealed class FileListViewModel : ObservableObject
                 return a.IsDirectory ? -1 : 1;
             }
 
+            // On This PC: drives before portable devices, like Explorer's
+            // "Devices and drives" grouping.
+            if (a.IsDrive != b.IsDrive)
+            {
+                return a.IsDrive ? -1 : 1;
+            }
+
             var result = byColumn(a, b);
             return _sortDescending ? -result : result;
         };

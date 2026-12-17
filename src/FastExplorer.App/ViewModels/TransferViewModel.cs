@@ -133,6 +133,51 @@ public sealed partial class TransferViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Remembers the most recent copy so paste and "copy here" work.</summary>
     public (string[] Sources, string Destination)? LastCopy { get; private set; }
 
+    /// <summary>
+    /// Starts a shell-namespace transfer (MTP device or CLSID folder on either
+    /// end) - the engine only speaks filesystem paths, so these run through
+    /// <see cref="ShellTransfer"/> and report the same job events.
+    /// </summary>
+    public TransferJob? EnqueueShell(
+        string operation,
+        IReadOnlyList<string> sources,
+        string destination,
+        bool overwrite)
+    {
+        if (sources.Count == 0)
+        {
+            return null;
+        }
+
+        var title = sources.Count == 1 ? FileSystemService.Name(sources[0]) : $"{sources.Count} items";
+        var job = new TransferJob(Guid.NewGuid().ToString("N"), operation, title, destination, sources.Count)
+        {
+            IsShell = true,
+        };
+        Jobs.Insert(0, job);
+        SelectedJob = job;
+        IsShelfOpen = true;
+
+        _ = ShellTransfer.RunAsync(job, sources, destination, overwrite, PublishShellEvent);
+
+        if (string.Equals(operation, "copy", StringComparison.Ordinal))
+        {
+            LastCopy = (sources.ToArray(), destination);
+        }
+
+        OnPropertyChanged(nameof(ShelfSummary));
+        return job;
+    }
+
+    /// <summary>Shell job events arrive on the transfer thread; the shelf binds on the UI thread.</summary>
+    private void PublishShellEvent(TransferJob job, EngineEvent e) => _ui.Post(_ =>
+    {
+        job.Apply(e);
+        OnPropertyChanged(nameof(ShelfSummary));
+        OnPropertyChanged(nameof(OverallProgress));
+        OnPropertyChanged(nameof(ActiveJob));
+    }, null);
+
     [RelayCommand]
     private void PauseResume(TransferJob? job)
     {
@@ -143,6 +188,15 @@ public sealed partial class TransferViewModel : ObservableObject, IAsyncDisposab
         }
 
         var pause = job.State != TransferState.Paused;
+        if (job.IsShell)
+        {
+            // The shell loop polls the state between items; the engine must
+            // not be sent an id it never received.
+            job.State = pause ? TransferState.Paused : TransferState.Running;
+            OnPropertyChanged(nameof(ShelfSummary));
+            return;
+        }
+
         try
         {
             _engine.Pause(job.Id, pause);
@@ -160,6 +214,20 @@ public sealed partial class TransferViewModel : ObservableObject, IAsyncDisposab
         job ??= ActiveJob;
         if (job is null)
         {
+            return;
+        }
+
+        if (job.IsShell)
+        {
+            // IFileOperation cannot abort mid-item: mark the job cancelled and
+            // the loop stops at the next item boundary, reporting its real
+            // counts in the completed event that follows.
+            if (job.IsActive)
+            {
+                job.Apply(new EngineEvent { Event = "completed", Cancelled = true, Ok = false });
+                OnPropertyChanged(nameof(ShelfSummary));
+            }
+
             return;
         }
 

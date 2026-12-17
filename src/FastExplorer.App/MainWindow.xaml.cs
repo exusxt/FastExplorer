@@ -37,6 +37,10 @@ public partial class MainWindow
         InputBindings.Add(new KeyBinding(new RelayCommand(BeginPathEdit), Key.L, ModifierKeys.Control));
 
         model.DialogHost = MainHost;
+        // Live This PC: WM_DEVICECHANGE (USB/network arrival and removal) plus
+        // the readiness poll for mapped drives that die without a message.
+        SourceInitialized += (_, _) =>
+            model.AttachDeviceNotifications(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         // Switching theme recreates the DWM backdrop, so ask for Mica again.
         model.PaletteChanged += (_, _) =>
             Wpf.Ui.Controls.WindowBackdrop.ApplyBackdrop(this, Wpf.Ui.Controls.WindowBackdropType.Mica);

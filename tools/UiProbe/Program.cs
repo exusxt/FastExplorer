@@ -1043,6 +1043,105 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
 
         OnUi(() => Console.WriteLine($"engine: {model.Transfers.EngineAvailable} ({model.Transfers.EnginePath})"));
 
+        // -------------------------------------------------- drive watch --
+        // A drive that appears or disappears must show up on This PC without
+        // a manual refresh: subst is a real volume arrival/removal, caught by
+        // WM_DEVICECHANGE and by the 2 s readiness poll.
+        void RunCmd(string arguments)
+        {
+            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "cmd.exe", "/c " + arguments) { UseShellExecute = false });
+            process?.WaitForExit(15000);
+        }
+
+        var substLetter = new[] { "X:", "Y:", "Q:", "W:" }
+            .FirstOrDefault(letter => !Directory.Exists(letter + "\\")) ?? "X:";
+        var substDir = Path.Combine(Path.GetTempPath(), "fe-subst");
+        Directory.CreateDirectory(substDir);
+        OnUi(() => model.GoThisPc());
+        Pump(TimeSpan.FromMilliseconds(500));
+
+        RunCmd($"subst {substLetter} \"{substDir}\"");
+        var driveAppeared = false;
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            Pump(TimeSpan.FromMilliseconds(250));
+            if (OnUi(() => model.FileList.Visible.Any(e =>
+                    e.FullPath.StartsWith(substLetter, StringComparison.OrdinalIgnoreCase))))
+            {
+                driveAppeared = true;
+                break;
+            }
+        }
+
+        Console.WriteLine($"drivewatch-appear: letter={substLetter} found={driveAppeared}");
+
+        RunCmd($"subst {substLetter} /d");
+        var driveRemoved = false;
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            Pump(TimeSpan.FromMilliseconds(250));
+            if (OnUi(() => !model.FileList.Visible.Any(e =>
+                    e.FullPath.StartsWith(substLetter, StringComparison.OrdinalIgnoreCase))))
+            {
+                driveRemoved = true;
+                break;
+            }
+        }
+
+        Console.WriteLine($"drivewatch-remove: found={driveRemoved}");
+        Directory.Delete(substDir, true);
+
+        // -------------------------------------------------- shell paths --
+        // A CLSID folder exercises exactly the path handling MTP devices use:
+        // shell listing, resolved breadcrumb labels, and a paste that must go
+        // through IFileOperation because the engine cannot read ::-paths.
+        var desktopClsid = "::{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}";
+        var desktopDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var shellProbeFile = Path.Combine(desktopDirectory, "__fe_shell_probe.txt");
+        File.WriteAllText(shellProbeFile, "shell probe");
+
+        OnUi(() => model.Navigate(desktopClsid));
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            Pump(TimeSpan.FromMilliseconds(200));
+            if (OnUi(() => model.FileList.Visible.Count > 0))
+            {
+                break;
+            }
+        }
+
+        OnUi(() =>
+        {
+            var present = model.FileList.Visible.Any(e => e.Name == "__fe_shell_probe.txt");
+            var crumbs = string.Join("\\", model.SelectedTab?.Breadcrumbs.Select(c => c.Label) ?? []);
+            Console.WriteLine($"shellnav: rows={model.FileList.Visible.Count} fileVisible={present} "
+                + $"crumbs={crumbs} path={model.SelectedTab?.Path} error={model.SelectedTab?.Error}");
+        });
+
+        var shellPasteSource = Path.Combine(sample, "budget.csv");
+        OnUi(() => FileOperations.CopyFiles([shellPasteSource]));
+        var jobsBeforeShell = OnUi(() => model.Transfers.Jobs.Count);
+        OnUi(() => model.PasteCommand.Execute(null));
+        WaitNewJob(jobsBeforeShell);
+        OnUi(() =>
+        {
+            var job = model.Transfers.Jobs[0];
+            Console.WriteLine($"shellpaste: state={job.State} isShell={job.IsShell} "
+                + $"skipped={job.Skipped} msg={job.Message} err={job.RecentErrors.FirstOrDefault()}");
+        });
+        var shellPasteFile = Path.Combine(desktopDirectory, "budget.csv");
+        Console.WriteLine($"shellpaste-file: exists={File.Exists(shellPasteFile)}");
+        if (File.Exists(shellPasteFile))
+        {
+            File.Delete(shellPasteFile);
+        }
+
+        if (File.Exists(shellProbeFile))
+        {
+            File.Delete(shellProbeFile);
+        }
+
         // Close the window instead of calling Application.Shutdown(): that is
         // the path a user takes, and it avoids Application.DoShutdown's
         // InternalClose re-entry (a second VerifyNotClosing on the same window,

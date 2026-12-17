@@ -45,6 +45,13 @@ public sealed partial class TransferJob : ObservableObject
 
     public DateTimeOffset CreatedAt { get; }
 
+    /// <summary>
+    /// Runs through the shell (MTP / CLSID paths) instead of the engine:
+    /// pause and cancel are cooperative between items, and the engine must
+    /// not be sent an id it does not know.
+    /// </summary>
+    public bool IsShell { get; init; }
+
     public ObservableCollection<string> RecentErrors { get; } = [];
 
     [ObservableProperty]

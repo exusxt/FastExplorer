@@ -18,6 +18,13 @@ public sealed class FileEntry
     /// <summary>A drive root shown on This PC: behaves like a folder, reads as a drive.</summary>
     public bool IsDrive { get; init; }
 
+    /// <summary>
+    /// A shell-namespace item (MTP device, CLSID folder): no real filesystem
+    /// path, so copy/move/delete/rename route through the shell instead of
+    /// the engine.
+    /// </summary>
+    public bool IsShell { get; init; }
+
     /// <summary>Size in bytes; 0 for directories.</summary>
     public long Size { get; init; }
 

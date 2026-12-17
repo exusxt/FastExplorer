@@ -27,6 +27,12 @@ public sealed class FileSystemService
     /// </remarks>
     public IReadOnlyList<FileEntry> List(string directory, bool showHidden = false)
     {
+        // Shell namespace (MTP device, CLSID folder): no filesystem to walk.
+        if (ShellNamespace.IsShellPath(directory))
+        {
+            return ShellNamespace.List(directory, showHidden);
+        }
+
         var info = new DirectoryInfo(Extended(Display(directory)));
         if (!info.Exists)
         {
@@ -67,6 +73,13 @@ public sealed class FileSystemService
         int maxResults = 5000,
         CancellationToken token = default)
     {
+        // Shell namespace: the same contract over shell folders (MTP), where
+        // every enumeration is a device round-trip - hence the lower cap.
+        if (ShellNamespace.IsShellPath(root))
+        {
+            return ShellNamespace.Search(root, query, Math.Min(maxResults, 2000), token);
+        }
+
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
@@ -182,6 +195,26 @@ public sealed class FileSystemService
             });
         }
 
+        // Portable devices (MTP) sit beside the drives on This PC; an
+        // unavailable shell must never blank the drive list.
+        try
+        {
+            foreach (var device in ShellNamespace.ListDevices())
+            {
+                entries.Add(new FileEntry
+                {
+                    Name = device.Name,
+                    FullPath = device.Path,
+                    IsDirectory = true,
+                    IsShell = true,
+                    Attributes = FileAttributes.Directory,
+                });
+            }
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        {
+        }
+
         return entries;
     }
 
@@ -268,6 +301,30 @@ public sealed class FileSystemService
         }
 
         path = Display(path);
+        if (ShellNamespace.IsShellPath(path))
+        {
+            // Shell chains resolve their labels through the shell itself:
+            // "::{GUID}" segments would otherwise show raw in the address bar.
+            var parts = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            var chain = string.Empty;
+            foreach (var part in parts)
+            {
+                chain = chain.Length == 0 ? part : chain + "\\" + part;
+                var label = ShellNamespace.Title(chain) ?? part;
+
+                // Device chains hang under the This PC CLSID; that segment is
+                // already the leading "This PC" crumb.
+                if (crumbs.Count == 1 && string.Equals(label, "This PC", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                crumbs.Add(new Breadcrumb(label, chain));
+            }
+
+            return crumbs;
+        }
+
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
         {
             var parts = path.TrimStart('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
@@ -312,6 +369,15 @@ public sealed class FileSystemService
         }
 
         var display = Display(path).TrimEnd('\\');
+        if (ShellNamespace.IsShellPath(display))
+        {
+            // Structural parent for shell chains; the This PC CLSID collapses
+            // to "" so GoUp from a device lands on the drive list, and a bare
+            // CLSID (Desktop view) goes up to This PC as well.
+            var separator = display.LastIndexOf('\\');
+            return separator < 0 ? string.Empty : ShellNamespace.Normalize(display[..separator]);
+        }
+
         if (display.Length <= 2)
         {
             return null;

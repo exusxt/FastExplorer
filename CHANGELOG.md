@@ -8,6 +8,26 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+### Added
+
+- **Live drive watching** — USB and network drives appear in *This PC* the
+  moment they are connected and disappear when they are pulled; the view
+  refreshes itself (no restart, no manual F5).
+- **Portable devices (MTP/PTP)** — phones, cameras and other devices now show
+  up on *This PC* and are fully usable: browse, copy, move, delete, rename,
+  create folders, search, and open files (opened files are downloaded to a
+  local cache first).
+- **Shell transfers** — copies to and from device and namespace folders run
+  through the shell's own transfer machinery with the same shelf, pause,
+  cancel and skip reporting as engine jobs; the engine keeps its fast path
+  for file-system copies.
+
+### Fixed
+
+- Shell folder attributes were parsed as hex, so items could vanish from
+  device and namespace listings; they are parsed as the letter flags the
+  shell actually reports ("A"rchive, "H"idden, "S"ystem, ...).
+
 ## [0.1.1] - 2026-12-16
 
 ### Added

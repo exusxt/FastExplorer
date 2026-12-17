@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FastExplorer.App.Services;
@@ -533,14 +536,29 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var created = FileOperations.CreateFolder(tab.Path);
+            var created = ShellNamespace.IsShellPath(tab.Path)
+                ? ShellNamespace.NewFolder(tab.Path, NextShellFolderName(tab.Path))
+                : FileOperations.CreateFolder(tab.Path);
             StatusText = $"Created {FileSystemService.Name(created)}";
             _ = OpenAsync(tab.Path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or COMException)
         {
             StatusText = exception.Message;
         }
+    }
+
+    /// <summary>"New folder", "New folder (2)", ... against the shell's children.</summary>
+    private static string NextShellFolderName(string parent)
+    {
+        var names = new HashSet<string>(ShellNamespace.Names(parent), StringComparer.OrdinalIgnoreCase);
+        var name = "New folder";
+        for (var index = 2; names.Contains(name); index++)
+        {
+            name = $"New folder ({index})";
+        }
+
+        return name;
     }
 
     [RelayCommand]
@@ -554,6 +572,31 @@ public sealed partial class MainViewModel : ObservableObject
         if (entry.IsDirectory)
         {
             Navigate(entry.FullPath);
+            return;
+        }
+
+        if (entry.IsShell)
+        {
+            // MTP files have no real path: download to a temp cache, open the
+            // cached copy (the same thing Explorer does behind the scenes).
+            try
+            {
+                var cacheDirectory = Path.Combine(Path.GetTempPath(), "FastExplorer");
+                Directory.CreateDirectory(cacheDirectory);
+                var cached = Path.Combine(cacheDirectory, entry.Name);
+                if (!File.Exists(cached) || (entry.Size > 0 && new FileInfo(cached).Length != entry.Size))
+                {
+                    ShellTransfer.CopyToDirectory([entry.FullPath], cacheDirectory);
+                }
+
+                Shell.OpenWithShell(cached);
+                StatusText = $"Opened {entry.Name}";
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or COMException)
+            {
+                StatusText = exception.Message;
+            }
+
             return;
         }
 
@@ -623,10 +666,12 @@ public sealed partial class MainViewModel : ObservableObject
         {
             try
             {
-                var target = FileOperations.Rename(entry.FullPath, box.Text.Trim());
+                var target = entry.IsShell
+                    ? ShellNamespace.Rename(entry.FullPath, box.Text.Trim())
+                    : FileOperations.Rename(entry.FullPath, box.Text.Trim());
                 StatusText = $"Renamed to {Path.GetFileName(target)}";
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or COMException)
             {
                 StatusText = exception.Message;
             }
@@ -646,9 +691,14 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (_settings.ConfirmDelete)
         {
+            var shellDelete = entries.Any(e => e.IsShell);
             var message = entries.Length == 1
-                ? $"Move '{entries[0].Name}' to the recycle bin?"
-                : $"Move these {entries.Length} items to the recycle bin?";
+                ? shellDelete
+                    ? $"Delete '{entries[0].Name}'?"
+                    : $"Move '{entries[0].Name}' to the recycle bin?"
+                : shellDelete
+                    ? $"Delete these {entries.Length} items?"
+                    : $"Move these {entries.Length} items to the recycle bin?";
             // System.Windows types on purpose: Wpf.Ui.Controls has its own MessageBox.
             var answer = System.Windows.MessageBox.Show(message, "FastExplorer",
                 System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Question);
@@ -656,6 +706,23 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 return;
             }
+        }
+
+        if (entries.Any(e => e.IsShell))
+        {
+            // Shell items (MTP): neither the recycle-bin API nor the engine
+            // takes namespace paths - IFileOperation deletes on the device,
+            // after the confirmation above.
+            var job = Transfers.EnqueueShell(
+                "delete",
+                entries.Select(e => e.FullPath).ToArray(),
+                string.Empty,
+                overwrite: true);
+            RefreshWhenDone(job);
+            StatusText = entries.Length == 1
+                ? $"Deleting '{entries[0].Name}'"
+                : $"Deleting {entries.Length} items";
+            return;
         }
 
         try
@@ -755,7 +822,45 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
+        // A shell path on either end (MTP device, CLSID folder) never reaches
+        // the engine - it only speaks filesystem paths.
+        if (ShellNamespace.IsShellPath(destination) || sources.Any(ShellNamespace.IsShellPath))
+        {
+            var job = Transfers.EnqueueShell(operation, sources, destination, overwrite);
+            RefreshWhenDone(job);
+            return job;
+        }
+
         return Transfers.Enqueue(operation, sources, destination, _settings, overwrite);
+    }
+
+    /// <summary>
+    /// Re-lists the current folder once a shell transfer finishes. Uploads to
+    /// a phone and shell deletes change rows the filesystem never reports, so
+    /// the list has to follow the job, not the enqueue.
+    /// </summary>
+    private void RefreshWhenDone(TransferJob? job)
+    {
+        if (job is null)
+        {
+            return;
+        }
+
+        void Handler(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!string.Equals(e.PropertyName, nameof(TransferJob.IsActive), StringComparison.Ordinal) || job.IsActive)
+            {
+                return;
+            }
+
+            job.PropertyChanged -= Handler;
+            if (SelectedTab is { } tab)
+            {
+                _ = OpenAsync(tab.Path);
+            }
+        }
+
+        job.PropertyChanged += Handler;
     }
 
     /// <summary>How many sources already exist in the destination (one directory scan).</summary>
@@ -763,11 +868,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in Directory.EnumerateFileSystemEntries(destination))
-            {
-                existing.Add(Path.GetFileName(entry));
-            }
+            var existing = new HashSet<string>(
+                ShellNamespace.IsShellPath(destination)
+                    ? ShellNamespace.Names(destination)
+                    : Directory.EnumerateFileSystemEntries(destination).Select(entry => Path.GetFileName(entry) ?? entry),
+                StringComparer.OrdinalIgnoreCase);
 
             var conflicts = 0;
             foreach (var source in sources)
@@ -791,14 +896,18 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task<OverwriteChoice> AskOverwriteAsync(int conflicts, string destination)
     {
         var many = conflicts > 1;
+        // A shell destination is a GUID chain; the dialog shows its title.
+        var destLabel = ShellNamespace.IsShellPath(destination)
+            ? ShellNamespace.Title(destination) ?? destination
+            : destination;
         var dialog = new Wpf.Ui.Controls.ContentDialog
         {
             Title = many ? $"{conflicts:N0} items already exist" : "Item already exists",
             Content = new System.Windows.Controls.TextBlock
             {
                 Text = many
-                    ? $"{conflicts:N0} items with the same name already exist in {destination}.{Environment.NewLine}Replace all of them?"
-                    : $"An item with the same name already exists in {destination}.{Environment.NewLine}Replace it?",
+                    ? $"{conflicts:N0} items with the same name already exist in {destLabel}.{Environment.NewLine}Replace all of them?"
+                    : $"An item with the same name already exists in {destLabel}.{Environment.NewLine}Replace it?",
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 480,
             },
@@ -1159,4 +1268,150 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Updater (Settings → UPDATES): channels, check, install, downgrade.</summary>
     public UpdateViewModel Updates { get; }
+
+    // -------------------------------------------------- drive detection --
+
+    private const int WmDeviceChange = 0x0219;
+
+    private HwndSource? _deviceSource;
+    private DispatcherTimer? _drivePoll;
+    private DispatcherTimer? _driveDebounce;
+    private bool _driveCheckRunning;
+    private int _driveSignature;
+
+    /// <summary>
+    /// Keeps This PC live: <c>WM_DEVICECHANGE</c> reacts to USB and volume
+    /// arrival/removal the moment it happens, and a cheap 2 s poll covers what
+    /// no window message reports - a mapped network drive that went dead only
+    /// changes readiness. The poll compares a signature (names, types, ready)
+    /// and re-lists only on a real change.
+    /// </summary>
+    public void AttachDeviceNotifications(IntPtr hwnd)
+    {
+        if (_deviceSource is not null)
+        {
+            return;
+        }
+
+        _deviceSource = HwndSource.FromHwnd(hwnd);
+        _deviceSource?.AddHook(DeviceHook);
+
+        _driveDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _driveDebounce.Tick += (_, _) =>
+        {
+            _driveDebounce.Stop();
+            RefreshThisPc();
+        };
+
+        _driveSignature = ComputeDriveSignature();
+        _drivePoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _drivePoll.Tick += async (_, _) => await PollDrivesAsync();
+        _drivePoll.Start();
+    }
+
+    private IntPtr DeviceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmDeviceChange)
+        {
+            ScheduleDriveRefresh();
+        }
+
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Coalesces the message burst a device insertion produces into one re-list.</summary>
+    private void ScheduleDriveRefresh()
+    {
+        if (_driveDebounce is { } debounce)
+        {
+            debounce.Stop();
+            debounce.Start();
+        }
+    }
+
+    private async Task PollDrivesAsync()
+    {
+        if (_driveCheckRunning)
+        {
+            return;
+        }
+
+        _driveCheckRunning = true;
+        try
+        {
+            var signature = await Task.Run(ComputeDriveSignature);
+            if (signature != _driveSignature)
+            {
+                _driveSignature = signature;
+                ScheduleDriveRefresh();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            // A drive vanished mid-check; the next tick sees the new state.
+        }
+        finally
+        {
+            _driveCheckRunning = false;
+        }
+    }
+
+    /// <summary>Drive names/types/readiness plus the shell's device list - no labels, no sizes.</summary>
+    private static int ComputeDriveSignature()
+    {
+        var hash = 17;
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            hash = (hash * 31) + StringComparer.OrdinalIgnoreCase.GetHashCode(drive.Name);
+            hash = (hash * 31) + (int)drive.DriveType;
+            hash = (hash * 31) + (IsReadyBounded(drive) ? 1 : 0);
+        }
+
+        foreach (var device in ShellNamespace.ListDevices())
+        {
+            hash = (hash * 31) + StringComparer.OrdinalIgnoreCase.GetHashCode(device.Path);
+        }
+
+        return hash;
+    }
+
+    private static bool IsReadyBounded(DriveInfo drive)
+    {
+        try
+        {
+            if (drive.DriveType != DriveType.Network)
+            {
+                return drive.IsReady;
+            }
+
+            // An unreachable share answers only after the SMB timeout; silence
+            // counts as "not ready" so the drive disappears instead of stalling
+            // the check - a healthy share answers in milliseconds.
+            var check = Task.Run(() =>
+            {
+                try
+                {
+                    return drive.IsReady;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    return false;
+                }
+            });
+            return check.Wait(1500) && check.Result;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private void RefreshThisPc()
+    {
+        // Only the visible list matters; background tabs re-list when activated.
+        if (SelectedTab is { } tab && string.IsNullOrEmpty(tab.Path))
+        {
+            _ = OpenAsync(string.Empty);
+        }
+    }
 }
