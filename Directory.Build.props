@@ -15,7 +15,7 @@
     <Product>FastExplorer</Product>
     <Company>FastExplorer contributors</Company>
     <Copyright>Copyright (c) FastExplorer contributors. MIT licensed.</Copyright>
-    <VersionPrefix Condition="'$(VersionPrefix)' == '' Or '$(VersionPrefix)' == '1.0.0'">0.1.1</VersionPrefix>
+    <VersionPrefix Condition="'$(VersionPrefix)' == '' Or '$(VersionPrefix)' == '1.0.0'">0.2.0</VersionPrefix>
   </PropertyGroup>
 
 </Project>

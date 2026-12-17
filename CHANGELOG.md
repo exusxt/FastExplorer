@@ -8,6 +8,8 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
 - **Live drive watching** — USB and network drives appear in *This PC* the
