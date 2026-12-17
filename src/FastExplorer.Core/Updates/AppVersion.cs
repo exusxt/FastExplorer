@@ -11,6 +11,29 @@ public static class AppVersion
     /// </summary>
     public static string Current { get; } = Read();
 
+    /// <summary>
+    /// The channel this build was produced for (Directory.Build.props
+    /// <c>FastExplorerChannel</c>, baked in as assembly metadata): beta builds
+    /// default the updater to the Beta channel, stable builds to Stable.
+    /// </summary>
+    public static UpdateChannel ReleaseChannel { get; } = ReadChannel();
+
+    private static UpdateChannel ReadChannel()
+    {
+        var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
+        var channel = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => string.Equals(attribute.Key, "Channel", StringComparison.Ordinal))
+            ?.Value;
+
+        return channel?.ToLowerInvariant() switch
+        {
+            "beta" => UpdateChannel.Beta,
+            "stable" => UpdateChannel.Stable,
+            // No metadata (old build): a prerelease-looking version is beta.
+            _ => Current.Contains('-', StringComparison.Ordinal) ? UpdateChannel.Beta : UpdateChannel.Stable,
+        };
+    }
+
     private static string Read()
     {
         var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();

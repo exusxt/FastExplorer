@@ -42,6 +42,14 @@ public static class ShellNamespace
 
     private static readonly ConcurrentDictionary<string, string> TitleCache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Child path -> parent path, recorded while listing. MTP item paths
+    /// (<c>::{CLSID}\\?\usb#...</c>) cannot always be re-opened by
+    /// <c>NameSpace()</c>, but the parent was just listed successfully, so
+    /// navigation climbs the recorded chain and finds the child as an item.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, string> ParentCache = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>A shell-namespace path (MTP device chains, CLSID folders) as opposed to a filesystem path.</summary>
     public static bool IsShellPath([NotNullWhen(true)] string? path) =>
         path is not null
@@ -63,11 +71,220 @@ public static class ShellNamespace
 
     private static dynamic? Folder(dynamic shell, string path)
     {
+        path = path.TrimEnd('\\');
+        if (path.Length == 0)
+        {
+            return null;
+        }
+
+        // 1) The direct parse works for filesystem paths and simple CLSID
+        //    folders (and is what every caller relied on before).
+        var direct = FolderDirect(shell, path);
+        if (direct is not null)
+        {
+            return direct;
+        }
+
+        // 2) Climb the recorded parents: the parent of a path was listed on
+        //    the way to it, so re-open the parent (same recursion, strictly
+        //    shorter path) and pick the child out of its item list by path.
+        var chain = path;
+        for (var hop = 0; hop < 32; hop++)
+        {
+            if (!ParentCache.TryGetValue(chain, out var parent)
+                || string.Equals(parent, chain, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            var parentFolder = Folder(shell, parent);
+            if (parentFolder is null)
+            {
+                break;
+            }
+
+            var item = FindItemByPath(parentFolder, chain);
+            if (item is null)
+            {
+                chain = parent;
+                continue;
+            }
+
+            return FolderOf(item);
+        }
+
+        // 3) Cold start (restored LastFolder, empty cache): walk down from
+        //    This PC matching item paths as prefixes - the shape every
+        //    working MTP script uses, since NameSpace() cannot parse deep
+        //    device chains directly.
+        return FolderByWalk(shell, path);
+    }
+
+    private static dynamic? FolderDirect(dynamic shell, string path)
+    {
         try
         {
             return shell.NameSpace(path);
         }
-        catch (COMException)
+        catch (Exception exception) when (IsShellFailure(exception))
+        {
+            return null;
+        }
+    }
+
+    private static dynamic? FindItemByPath(dynamic folder, string path)
+    {
+        try
+        {
+            dynamic items = folder.Items();
+            var count = (int)items.Count;
+            for (var i = 0; i < count; i++)
+            {
+                dynamic? item = items.Item(i);
+                if (item is null)
+                {
+                    continue;
+                }
+
+                var itemPath = (item.Path as string ?? string.Empty).TrimEnd('\\');
+                if (string.Equals(itemPath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    return item;
+                }
+            }
+        }
+        catch (Exception exception) when (IsShellFailure(exception))
+        {
+        }
+
+        return null;
+    }
+
+    private static dynamic? FolderOf(dynamic item)
+    {
+        try
+        {
+            return item.GetFolder();
+        }
+        catch (Exception exception) when (IsShellFailure(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Descends from This PC along the longest matching item-path prefix.</summary>
+    private static dynamic? FolderByWalk(dynamic shell, string path)
+    {
+        dynamic? current = FolderDirect(shell, ThisPcPath);
+        if (current is null)
+        {
+            return null;
+        }
+
+        for (var depth = 0; depth < 32 && current is not null; depth++)
+        {
+            dynamic items;
+            int count;
+            try
+            {
+                items = current.Items();
+                count = (int)items.Count;
+            }
+            catch (Exception exception) when (IsShellFailure(exception))
+            {
+                return null;
+            }
+
+            dynamic? exact = null;
+            dynamic? next = null;
+            var nextLength = -1;
+            for (var i = 0; i < count; i++)
+            {
+                dynamic? item;
+                try
+                {
+                    item = items.Item(i);
+                }
+                catch (Exception exception) when (IsShellFailure(exception))
+                {
+                    continue;
+                }
+
+                if (item is null)
+                {
+                    continue;
+                }
+
+                string itemPath;
+                try
+                {
+                    itemPath = (item.Path as string ?? string.Empty).TrimEnd('\\');
+                }
+                catch (Exception exception) when (IsShellFailure(exception))
+                {
+                    continue;
+                }
+
+                if (itemPath.Length == 0)
+                {
+                    continue;
+                }
+
+                if (string.Equals(itemPath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    exact = item;
+                    break;
+                }
+
+                if (path.Length > itemPath.Length
+                    && path.StartsWith(itemPath, StringComparison.OrdinalIgnoreCase)
+                    && path[itemPath.Length] == '\\'
+                    && itemPath.Length > nextLength)
+                {
+                    next = item;
+                    nextLength = itemPath.Length;
+                }
+            }
+
+            if (exact is not null)
+            {
+                return FolderOf(exact);
+            }
+
+            if (next is null)
+            {
+                return null;
+            }
+
+            current = FolderOf(next);
+        }
+
+        return null;
+    }
+
+    private static bool IsShellFailure(Exception exception)
+        => exception is COMException or RuntimeBinderException or InvalidCastException or InvalidOperationException;
+
+    /// <summary>
+    /// Display name of a pure <c>::{GUID}</c> segment from the registry -
+    /// the address bar fallback when the shell cannot resolve the chain
+    /// (never show the raw CLSID to the user).
+    /// </summary>
+    public static string? ClsidName(string part)
+    {
+        var id = part.StartsWith("::", StringComparison.Ordinal) ? part[2..] : part;
+        if (id.Length < 38 || id[0] != '{')
+        {
+            return null;
+        }
+
+        try
+        {
+            using var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey("CLSID\\" + id);
+            var name = key?.GetValue(null) as string;
+            return string.IsNullOrWhiteSpace(name) ? null : name;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             return null;
         }
@@ -119,6 +336,10 @@ public static class ShellNamespace
                     }
 
                     devices.Add(new ShellDevice((string)item.Name, itemPath));
+                    if (IsShellPath(itemPath))
+                    {
+                        ParentCache[itemPath.TrimEnd('\\')] = ThisPcPath;
+                    }
                 }
                 catch (Exception exception) when (exception is COMException or InvalidCastException or RuntimeBinderException)
                 {
@@ -183,6 +404,13 @@ public static class ShellNamespace
             var rawPath = item.Path as string ?? string.Empty;
             var child = ResolveChild(path, name, rawPath);
             var isFolder = (bool)item.IsFolder;
+
+            if (IsShellPath(child))
+            {
+                // Remember how we got here: deep MTP chains may not parse as
+                // a NameSpace() argument later, but the parent always will.
+                ParentCache[child.TrimEnd('\\')] = path.TrimEnd('\\');
+            }
 
             if (!withProperties)
             {
@@ -421,12 +649,13 @@ public static class ShellNamespace
 
         if (string.IsNullOrEmpty(title))
         {
-            var last = path[(path.LastIndexOf('\\') + 1)..];
-            // The This PC CLSID maps to the app's own label; any other raw
-            // segment (an unresolved device GUID) stays as the shell gave it.
+            // The This PC CLSID maps to the app's own label; any other
+            // unresolved chain stays null - callers (breadcrumbs, conflict
+            // labels) decide how to fall back, and a raw last segment must
+            // never leak into the address bar.
             title = string.Equals(path.TrimEnd('\\'), ThisPcPath, StringComparison.OrdinalIgnoreCase)
                 ? "This PC"
-                : last.Length == 0 ? null : last;
+                : null;
         }
 
         if (title is not null)

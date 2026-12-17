@@ -466,6 +466,12 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
                     + $"latest={model.Updates.Latest?.Version ?? "-"}");
             }
 
+            // The build carries its channel (Directory.Build.props) so a beta
+            // install defaults the updater to Beta instead of "stable".
+            var baked = FastExplorer.Core.Updates.AppVersion.ReleaseChannel;
+            Console.WriteLine($"channel-baked: {baked}"
+                + (baked == FastExplorer.Core.Updates.UpdateChannel.Beta ? string.Empty : " FAILED"));
+
             // Switching channel must fetch the newest release of that channel.
             if (combo is not null)
             {
@@ -1118,6 +1124,25 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
             Console.WriteLine($"shellnav: rows={model.FileList.Visible.Count} fileVisible={present} "
                 + $"crumbs={crumbs} path={model.SelectedTab?.Path} error={model.SelectedTab?.Error}");
         });
+
+        // Address bar on a device chain: raw ::-chains, \\"\\?\\usb#…" ids
+        // and bare GUID levels must never surface; "SID-{…,Internal Storage,…}"
+        // must prettify. Synthetic chain - no hardware needed.
+        var mtpChain = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+            + "\\\\?\\usb#vid_05ac&pid_12a8&mi_00#0#{6ac27878-a6fa-4155-ba85-f98f491d4f33}"
+            + "\\SID-{10002,Internal Storage,256000000000}\\{0000160A-0000-0000-0A16-000000000000}";
+        var mtpCrumbs = FastExplorer.Core.FileSystemService.Breadcrumbs(mtpChain);
+        var rawLabels = mtpCrumbs.Where(c =>
+                c.Label.Contains("::", StringComparison.Ordinal)
+                || c.Label.Contains(@"\\\?\", StringComparison.Ordinal)
+                || c.Label.Contains('#')
+                || (c.Label.Length >= 38 && c.Label[0] == '{'))
+            .Select(c => c.Label)
+            .ToList();
+        var storageCrumb = mtpCrumbs.Any(c => c.Label == "Internal Storage");
+        Console.WriteLine($"crumb-mtp: count={mtpCrumbs.Count} storage={storageCrumb} raw={rawLabels.Count} "
+            + $"labels=[{string.Join(" | ", mtpCrumbs.Select(c => c.Label))}]"
+            + (storageCrumb && rawLabels.Count == 0 ? string.Empty : " FAILED"));
 
         var shellPasteSource = Path.Combine(sample, "budget.csv");
         OnUi(() => FileOperations.CopyFiles([shellPasteSource]));

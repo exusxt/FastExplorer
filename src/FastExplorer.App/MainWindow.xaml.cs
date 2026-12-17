@@ -41,6 +41,9 @@ public partial class MainWindow
         // the readiness poll for mapped drives that die without a message.
         SourceInitialized += (_, _) =>
             model.AttachDeviceNotifications(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        // Belt and braces: a signature check whenever the user comes back to
+        // the window catches anything a missed message would have hidden.
+        Activated += (_, _) => model.NotifyAppActivated();
         // Switching theme recreates the DWM backdrop, so ask for Mica again.
         model.PaletteChanged += (_, _) =>
             Wpf.Ui.Controls.WindowBackdrop.ApplyBackdrop(this, Wpf.Ui.Controls.WindowBackdropType.Mica);

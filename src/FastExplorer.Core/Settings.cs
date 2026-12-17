@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FastExplorer.Core.Updates;
 
 namespace FastExplorer.Core;
 
@@ -52,18 +53,27 @@ public sealed class Settings
     /// <summary>"stable" or "beta": which releases the updater offers.</summary>
     public string UpdateChannel { get; set; } = "stable";
 
+    /// <summary>
+    /// "baked" once the channel was set from the installed build's nature,
+    /// "user" once the user picked a channel in the combo; null (a settings
+    /// file written before this field existed) triggers the one-time
+    /// migration in <see cref="ApplyChannelDefault"/>.
+    /// </summary>
+    public string? ChannelSource { get; set; }
+
     /// <summary>Check the channel on startup and hint in the status bar when newer exists.</summary>
     public bool AutoCheckUpdates { get; set; } = true;
 
     public static Settings Load()
     {
+        Settings? settings = null;
         try
         {
             var path = AppPaths.SettingsFile;
             if (File.Exists(path))
             {
                 var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<Settings>(json, JsonOptions) ?? new Settings();
+                settings = JsonSerializer.Deserialize<Settings>(json, JsonOptions);
             }
         }
         catch (IOException)
@@ -76,7 +86,25 @@ public sealed class Settings
         {
         }
 
-        return new Settings();
+        settings ??= new Settings();
+        settings.ApplyChannelDefault();
+        return settings;
+    }
+
+    /// <summary>
+    /// The updater channel follows the nature of the installed build: a beta
+    /// build offers beta releases from the first run (and vice versa), instead
+    /// of the old hardcoded "stable" default that hid every pre-release.
+    /// Runs once per settings file; an explicit later choice is stored as
+    /// "user" and never touched again.
+    /// </summary>
+    private void ApplyChannelDefault()
+    {
+        if (ChannelSource is null)
+        {
+            ChannelSource = "baked";
+            UpdateChannel = AppVersion.ReleaseChannel.ToSettingsString();
+        }
     }
 
     public void Save()

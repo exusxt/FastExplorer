@@ -284,6 +284,73 @@ public sealed class FileSystemService
     }
 
     /// <summary>
+    /// Label for one shell path segment: the shell's own title when it is
+    /// usable, a registry CLSID name for raw <c>::{GUID}</c> segments,
+    /// "Internal Storage"-style extraction for device SIDs, and null for
+    /// technical levels (usb#ids, bare GUIDs) that must not appear at all.
+    /// </summary>
+    private static string? SegmentLabel(string chain, string part)
+    {
+        var title = ShellNamespace.Title(chain);
+        if (UsableLabel(title))
+        {
+            return title;
+        }
+
+        if (part.StartsWith("::", StringComparison.Ordinal))
+        {
+            return ShellNamespace.ClsidName(part);
+        }
+
+        if (part.StartsWith("SID-{", StringComparison.OrdinalIgnoreCase))
+        {
+            return SidLabel(part);
+        }
+
+        if (part.Equals("?", StringComparison.Ordinal)
+            || part.StartsWith(@"\\\?\", StringComparison.Ordinal)
+            || part.Contains('#'))
+        {
+            return null; // fragments and ids like "\\\?\usb#vid_05ac...#{...}"
+        }
+
+        return IsBracedGuid(part) ? null : part;
+    }
+
+    private static bool UsableLabel(string? label) =>
+        !string.IsNullOrWhiteSpace(label)
+        && !label.Contains("::", StringComparison.Ordinal)
+        && !label.Contains('\\')
+        && !label.StartsWith(@"\\\?\", StringComparison.Ordinal);
+
+    /// <summary>"SID-{10002,Internal Storage,256000000000}" -> "Internal Storage".</summary>
+    private static string? SidLabel(string part)
+    {
+        var open = part.IndexOf('{');
+        if (open < 0)
+        {
+            return null;
+        }
+
+        var body = part[(open + 1)..];
+        var comma = body.IndexOf(',');
+        if (comma < 0)
+        {
+            return null;
+        }
+
+        var rest = body[(comma + 1)..];
+        var end = rest.IndexOfAny([',', '}']);
+        var name = end >= 0 ? rest[..end] : rest;
+        name = name.Trim();
+        return name.Length > 0 && !name.Contains('#') && !IsBracedGuid(name) ? name : null;
+    }
+
+    private static bool IsBracedGuid(string part) =>
+        part.Length >= 38 && part[0] == '{' && part[^1] == '}'
+        && part[1..^1].All(c => Uri.IsHexDigit(c) || c == '-');
+
+    /// <summary>
     /// Splits a path into breadcrumb segments: ("This PC", "C:\Users\exus\FastExplorer")
     /// becomes ["This PC", "C:", "Users", "exus", "FastExplorer"].
     /// <para>
@@ -303,23 +370,30 @@ public sealed class FileSystemService
         path = Display(path);
         if (ShellNamespace.IsShellPath(path))
         {
-            // Shell chains resolve their labels through the shell itself:
-            // "::{GUID}" segments would otherwise show raw in the address bar.
+            // Shell chains resolve their labels through the shell itself;
+            // anything still raw ("::{GUID}", "\\\?\usb#...", SIDs, GUID
+            // levels) is either pretty-printed or dropped - the address bar
+            // must never show unusable text.
             var parts = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
             var chain = string.Empty;
             foreach (var part in parts)
             {
                 chain = chain.Length == 0 ? part : chain + "\\" + part;
-                var label = ShellNamespace.Title(chain) ?? part;
 
                 // Device chains hang under the This PC CLSID; that segment is
-                // already the leading "This PC" crumb.
-                if (crumbs.Count == 1 && string.Equals(label, "This PC", StringComparison.OrdinalIgnoreCase))
+                // already the leading "This PC" crumb (compare the path, not
+                // the label: the shell returns it localized).
+                if (crumbs.Count == 1
+                    && string.Equals(chain, ShellNamespace.ThisPcPath, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                crumbs.Add(new Breadcrumb(label, chain));
+                var label = SegmentLabel(chain, part);
+                if (label is not null)
+                {
+                    crumbs.Add(new Breadcrumb(label, chain));
+                }
             }
 
             return crumbs;

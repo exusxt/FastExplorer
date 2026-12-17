@@ -8,6 +8,36 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+
+- **MTP storage volumes are reachable** — "Internal storage" / "SD card"
+  rows could be listed but not opened: deep device chains
+  (`::{CLSID}\\\?\usb#...`) do not parse as a `NameSpace()` argument.
+  Folder resolution now climbs the parent recorded while listing and picks
+  the child out of its items (with a walk down from This PC for a cold
+  start), the same approach every working shell script uses.
+- **Address bar on device paths** — raw `::{GUID}` / `\\\?\usb#...` text
+  is gone: segments resolve to the shell's title, a registry CLSID name, or
+  "Internal Storage" extracted from device SIDs; purely technical levels
+  (usb ids, bare GUIDs) are dropped instead of shown.
+- **Updater download failure (setup installs)** — the HTTP client's 30 s
+  timeout covered the *whole* package body, so the 66 MB zip died on any
+  connection slower than ~17 Mbps. Each request now sets its own budget
+  (API/text 30 s, package 30 minutes, user cancel still immediate).
+- **Updater channel on beta installs** — the build now carries its channel
+  (`FastExplorerChannel` in Directory.Build.props, baked in as assembly
+  metadata): on first run the updater channel follows the installed
+  release's nature instead of defaulting to Stable, migrated once for
+  existing settings; an explicit user choice still wins.
+
+### Added
+
+- **Drive check on window activation** — the This PC view re-diffes its
+  drive signature whenever the window regains focus, so a change missed by
+  a device message or poll tick is caught as soon as the user comes back.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

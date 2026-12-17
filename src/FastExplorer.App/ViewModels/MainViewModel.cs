@@ -1356,6 +1356,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Re-checks the drive signature whenever the window regains focus: even
+    /// if a device message or poll tick was missed (remote session, sleep
+    /// resume), the view catches up the moment the user comes back.
+    /// </summary>
+    public void NotifyAppActivated()
+    {
+        if (_drivePoll is not null)
+        {
+            _ = PollDrivesAsync();
+        }
+    }
+
     /// <summary>Drive names/types/readiness plus the shell's device list - no labels, no sizes.</summary>
     private static int ComputeDriveSignature()
     {

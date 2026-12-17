@@ -69,6 +69,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         }
 
         _settings.UpdateChannel = value.ToSettingsString();
+        _settings.ChannelSource = "user"; // an explicit choice outranks the build's channel
         _settings.Save(); // the channel choice must survive a restart
 
         // Switching channels immediately fetches the newest release of the

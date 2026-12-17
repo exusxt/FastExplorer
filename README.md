@@ -112,7 +112,7 @@ description, so that file is the single source of truth for what changed.
 |---|---|---|
 | [`build.yml`](.github/workflows/build.yml) | push / PR to `main` | engine + app + runnable `FastExplorer-ci-win-x64.zip` + Windows setup installer artifact |
 | [`release.yml`](.github/workflows/release.yml) | tag `v*` | self-contained zip + Windows setup installer + `SHA256SUMS.txt`, published as a GitHub release (0.x and `-beta` tags are marked *pre-release* → Beta channel) |
-| [`pages.yml`](.github/workflows/pages.yml) | push to `main` (docs) | deploys [`docs/`](docs/) to GitHub Pages with the current download link |
+| [`pages.yml`](.github/workflows/pages.yml) | push to `main` (docs), release published | deploys [`docs/`](docs/) to GitHub Pages with the current download link |
 
 To cut a release:
 
@@ -124,6 +124,12 @@ To cut a release:
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+The build's release channel is baked in via `FastExplorerChannel` in
+[`Directory.Build.props`](Directory.Build.props) (`beta` for 0.x): the app
+defaults the updater channel to it on first run, so a beta install offers
+beta releases without any manual switch. Flip it to `stable` when cutting
+the first stable release.
 
 ## Design decisions
 
