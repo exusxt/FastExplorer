@@ -34,7 +34,7 @@ public static class UpdateInstaller
         try
         {
             await new GitHubUpdateSource().DownloadAsync(asset.Url, zipPath, progress, token);
-            await VerifyChecksumAsync(release, zipPath, token);
+            await VerifyChecksumAsync(release, asset, zipPath, token);
             await File.WriteAllTextAsync(ScriptPath, BuildScript(release, zipPath), token);
         }
         catch
@@ -69,7 +69,7 @@ public static class UpdateInstaller
     /// <summary>True when a staged update would apply on the next run (used for diagnostics).</summary>
     public static bool HasStagedUpdate => File.Exists(ScriptPath);
 
-    private static async Task VerifyChecksumAsync(UpdateRelease release, string zipPath, CancellationToken token)
+    private static async Task VerifyChecksumAsync(UpdateRelease release, UpdateAsset package, string zipPath, CancellationToken token)
     {
         var sums = release.ChecksumAsset;
         if (sums is null)
@@ -79,29 +79,39 @@ public static class UpdateInstaller
 
         var source = new GitHubUpdateSource();
         var text = await source.DownloadTextAsync(sums.Url, token);
-        var fileName = Path.GetFileName(zipPath);
+        VerifyChecksum(text, package.Name, zipPath);
+    }
 
-        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    /// <summary>
+    /// Verifies the downloaded zip against the published sums. The lookup key
+    /// is the release ASSET name (what SHA256SUMS.txt lists), never the local
+    /// staged file name - those differ (<c>FastExplorer-0.2.3-win-x64.zip</c>
+    /// vs <c>FastExplorer-0.2.3.zip</c>) and made every verification fail
+    /// with "no entry" before installing. Public so the probe can exercise it.
+    /// </summary>
+    public static void VerifyChecksum(string sumsText, string assetName, string zipPath)
+    {
+        foreach (var line in sumsText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var parts = line.Split((char[]?)[' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2 || !parts[^1].TrimStart('*').Equals(fileName, StringComparison.OrdinalIgnoreCase))
+            if (parts.Length < 2 || !parts[^1].TrimStart('*').Equals(assetName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             var expected = parts[0].ToLowerInvariant();
-            await using var stream = File.OpenRead(zipPath);
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, token)).ToLowerInvariant();
+            using var stream = File.OpenRead(zipPath);
+            var actual = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
             if (!string.Equals(expected, actual, StringComparison.Ordinal))
             {
                 throw new InvalidDataException(
-                    $"Checksum mismatch for {fileName}: expected {expected}, got {actual}.");
+                    $"Checksum mismatch for {assetName}: expected {expected}, got {actual}.");
             }
 
             return;
         }
 
-        throw new InvalidDataException($"SHA256SUMS.txt has no entry for {fileName}.");
+        throw new InvalidDataException($"SHA256SUMS.txt has no entry for {assetName}.");
     }
 
     private static string BuildScript(UpdateRelease release, string zipPath)

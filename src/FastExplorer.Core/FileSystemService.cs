@@ -207,6 +207,7 @@ public sealed class FileSystemService
                     FullPath = device.Path,
                     IsDirectory = true,
                     IsShell = true,
+                    IconKind = ShellIconKind.Device,
                     Attributes = FileAttributes.Directory,
                 });
             }

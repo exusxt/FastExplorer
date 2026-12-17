@@ -372,6 +372,73 @@ internal sealed class Probe(string output, string mode, string sample, string[] 
             if (IsEmptyIcon(shellIcon) || IsEmptyIcon(fsFolderIcon))
                 throw new InvalidOperationException("shell/fs folder icon is empty");
 
+            // MTP device/storage rows: semantic icons (phone / hard drive)
+            // instead of a folder, driven by the path-shape classifier.
+            const string devicePath = @"::{20D04FE0-DB22-11D2-883B-00105A183419}\\\?\usb#vid_2717&pid_32bb#7&1e3a8c95&0&0000#{6ac27878-a6fa-4155-ba85-f98f491d4f31}";
+            var storagePath = devicePath + @"\SID-{10002,Internal Storage,256000000000}";
+            var deviceRow = new FileEntry
+            {
+                Name = "Phone",
+                FullPath = devicePath,
+                IsDirectory = true,
+                IsShell = true,
+                IconKind = ShellIconKind.Device,
+            };
+            var storageRow = new FileEntry
+            {
+                Name = "Internal Storage",
+                FullPath = storagePath,
+                IsDirectory = true,
+                IsShell = true,
+                IconKind = ShellIconKind.Storage,
+            };
+            var folderIcon = FileIcons.GetIcon(@"C:\Windows", true);
+            var deviceIconOk = !ReferenceEquals(deviceRow.Icon, folderIcon) && !IsEmptyIcon(deviceRow.Icon);
+            var storageIconOk = !ReferenceEquals(storageRow.Icon, folderIcon) && !IsEmptyIcon(storageRow.Icon);
+            var shapeDevice = ShellNamespace.IsMtpDevice(devicePath);
+            var shapeStorage = ShellNamespace.ChildIconKind(devicePath, storagePath) == ShellIconKind.Storage;
+            var shapeFolder = ShellNamespace.ChildIconKind(devicePath, devicePath + @"\DCIM") == ShellIconKind.None;
+            var shapeClsid = !ShellNamespace.IsMtpDevice("::{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}");
+            Console.WriteLine($"icon-mtp: device={deviceIconOk} storage={storageIconOk} shapeDevice={shapeDevice} "
+                + $"shapeStorage={shapeStorage} shapeFolder={shapeFolder} shapeClsid={shapeClsid}");
+            if (!deviceIconOk || !storageIconOk || !shapeDevice || !shapeStorage || !shapeFolder || !shapeClsid)
+                throw new InvalidOperationException("MTP semantic icon classification failed");
+
+            // Checksum verification keys on the RELEASE ASSET name (0.2.2
+            // regression: it used the local staged name and never matched).
+            var checkZip = Path.Combine(Path.GetTempPath(), "fe-chksum.zip");
+            var checkPayload = new byte[2048];
+            new Random(11).NextBytes(checkPayload);
+            File.WriteAllBytes(checkZip, checkPayload);
+            var checkHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(checkPayload)).ToLowerInvariant();
+            var checkSums = $"{checkHash}  FastExplorer-9.9.9-win-x64.zip\n{checkHash}  FastExplorer-Setup-9.9.9.exe\n";
+            FastExplorer.Core.Updates.UpdateInstaller.VerifyChecksum(checkSums, "FastExplorer-9.9.9-win-x64.zip", checkZip);
+            var checkNoEntry = false;
+            try
+            {
+                FastExplorer.Core.Updates.UpdateInstaller.VerifyChecksum(checkSums, "FastExplorer-9.9.9.zip", checkZip);
+            }
+            catch (InvalidDataException)
+            {
+                checkNoEntry = true; // the staged name must not match - that was the bug
+            }
+
+            File.WriteAllBytes(checkZip, new byte[2048]);
+            var checkMismatch = false;
+            try
+            {
+                FastExplorer.Core.Updates.UpdateInstaller.VerifyChecksum(checkSums, "FastExplorer-9.9.9-win-x64.zip", checkZip);
+            }
+            catch (InvalidDataException)
+            {
+                checkMismatch = true;
+            }
+
+            File.Delete(checkZip);
+            Console.WriteLine($"checksum: pass=True noEntry={checkNoEntry} mismatch={checkMismatch}");
+            if (!checkNoEntry || !checkMismatch)
+                throw new InvalidOperationException("checksum verification contract failed");
+
             // Explorer-style address bar: a deep path collapses to first +
             // "…" + the tail; a wide bar shows every crumb again.
             model.Navigate(sample);

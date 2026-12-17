@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -8,6 +9,21 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace FastExplorer.Core;
+
+/// <summary>
+/// Semantic icons for shell rows whose paths the shell cannot resolve to an
+/// icon (MTP device chains are <c>\\?\</c> device-interface names).
+/// </summary>
+public enum ShellIconKind
+{
+    None = 0,
+
+    /// <summary>An MTP device on This PC (phone glyph).</summary>
+    Device,
+
+    /// <summary>A storage volume of an MTP device (hard-drive glyph).</summary>
+    Storage,
+}
 
 /// <summary>
 /// Shell icons for first paint, then optional real thumbnails.
@@ -30,6 +46,58 @@ public static class FileIcons
     private const uint FileAttributeDirectory = 0x0000_0010;
 
     private static readonly ConcurrentDictionary<string, ImageSource> Icons = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly ConcurrentDictionary<ShellIconKind, ImageSource> SemanticIcons = new();
+
+    private static readonly SolidColorBrush GlyphBrush = CreateGlyphBrush();
+
+    /// <summary>
+    /// Phone glyph for an MTP device, hard-drive glyph for its storage
+    /// volumes: SHParseDisplayName cannot resolve <c>\\?\</c> device chains,
+    /// so the shell never returns a real icon for these rows - a drawn symbol
+    /// from the system icon font is used instead (never a folder, never
+    /// empty).
+    /// </summary>
+    public static ImageSource SemanticIcon(ShellIconKind kind)
+    {
+        if (kind == ShellIconKind.None)
+        {
+            kind = ShellIconKind.Storage; // defensive: never an empty image
+        }
+
+        return SemanticIcons.GetOrAdd(
+            kind,
+            static k => GlyphIcon(k == ShellIconKind.Device ? "\uE8EA" : "\uEDA2")); // CellPhone / HardDrive
+    }
+
+    /// <summary>Draws a glyph from Segoe Fluent Icons (Segoe MDL2 Assets fallback) into a frozen image.</summary>
+    private static ImageSource GlyphIcon(string glyph)
+    {
+        var typeface = new Typeface(
+            new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontStyles.Normal,
+            FontWeights.Normal,
+            FontStretches.Normal);
+        var text = new FormattedText(
+            glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 32, GlyphBrush, 96.0);
+        var drawing = new DrawingGroup();
+        using (var context = drawing.Open())
+        {
+            context.DrawText(text, new Point((48 - text.Width) / 2, (48 - text.Height) / 2));
+        }
+
+        var image = new DrawingImage(drawing);
+        image.Freeze();
+        return image;
+    }
+
+    private static SolidColorBrush CreateGlyphBrush()
+    {
+        // Mid-gray reads on both the light and the dark row background.
+        var brush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A));
+        brush.Freeze();
+        return brush;
+    }
 
     /// <summary>
     /// The cached icon for a path. Cheap after the first call per extension, so

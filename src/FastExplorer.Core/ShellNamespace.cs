@@ -56,6 +56,25 @@ public static class ShellNamespace
         && (path.Contains("::", StringComparison.Ordinal)
             || path.StartsWith("MTP\\", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// True for an MTP device's own path: a <c>\\?\</c> device-interface
+    /// chain without a storage (SID-) segment. Deeper paths (storages,
+    /// folders) also carry the chain but always contain the storage id.
+    /// </summary>
+    public static bool IsMtpDevice([NotNullWhen(true)] string? path) =>
+        IsShellPath(path)
+        && path.Contains("\\?\\", StringComparison.Ordinal)
+        && !path.Contains("SID-{", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Icon kind for a child row: only direct children of an MTP device are
+    /// its storage volumes; everything else is an ordinary shell folder.
+    /// </summary>
+    public static ShellIconKind ChildIconKind(string parentPath, string childPath) =>
+        IsMtpDevice(parentPath) && childPath.Contains("SID-{", StringComparison.OrdinalIgnoreCase)
+            ? ShellIconKind.Storage
+            : ShellIconKind.None;
+
     /// <summary>The This PC CLSID collapses to the app's empty-path This PC page, so GoUp from a device lands on the drive list.</summary>
     public static string Normalize(string? path) =>
         string.Equals(path?.TrimEnd('\\'), ThisPcPath, StringComparison.OrdinalIgnoreCase)
@@ -449,6 +468,7 @@ public static class ShellNamespace
                 FullPath = row.Path,
                 IsDirectory = row.IsFolder,
                 IsShell = true,
+                IconKind = ChildIconKind(path, row.Path),
                 Size = row.Size,
                 Modified = row.Modified,
                 Attributes = row.Attributes,

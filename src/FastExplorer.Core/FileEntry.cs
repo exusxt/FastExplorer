@@ -77,8 +77,17 @@ public sealed class FileEntry
         }
     }
 
+    /// <summary>
+    /// Explicit icon kind for shell rows the icon lookup cannot resolve
+    /// (MTP device, storage volume); normal rows keep the path lookup.
+    /// </summary>
+    public ShellIconKind IconKind { get; init; } = ShellIconKind.None;
+
     /// <summary>Shell icon (or drive icon), shared per extension and frozen.</summary>
-    public System.Windows.Media.ImageSource Icon => FileIcons.GetIcon(FullPath, IsDirectory);
+    public System.Windows.Media.ImageSource Icon =>
+        IconKind != ShellIconKind.None
+            ? FileIcons.SemanticIcon(IconKind)
+            : FileIcons.GetIcon(FullPath, IsDirectory);
 
     public string Kind => IsDirectory ? (IsDrive ? "Drive" : "Folder") : DescribeKind(Extension);
 

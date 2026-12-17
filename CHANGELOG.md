@@ -8,6 +8,24 @@ entry for a version complete **before** tagging it.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
+### Fixed
+
+- **Update installation no longer fails with a SHA256 error** — the
+  verifier looked the checksum up under the local staged file name
+  (`FastExplorer-0.2.3.zip`) while SHA256SUMS.txt lists the release asset
+  name (`FastExplorer-0.2.3-win-x64.zip`), so every update died with
+  "no entry" before installing. Verification now keys on the asset name.
+  (The updater downloads the zip and applies it silently through the
+  staged swap script; the Setup exe is for manual installs.)
+- **MTP devices and storage volumes get proper icons** — the shell cannot
+  resolve `\\?\` device-interface chains to an icon, so both rows showed
+  a folder. Device rows now draw the CellPhone glyph, storage volumes the
+  HardDrive glyph from the system icon font, chosen by path shape at
+  listing time (only direct children of a device are its storages;
+  deeper MTP folders keep the folder icon).
+
 ## [0.2.2] - 2026-12-17
 
 ### Fixed
