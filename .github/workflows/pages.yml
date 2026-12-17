@@ -10,8 +10,10 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]
+  # Release publishing cannot trigger this workflow directly: releases are
+  # created with GITHUB_TOKEN and GitHub suppresses token-caused events
+  # (recursion guard). release.yml dispatches this workflow explicitly after
+  # publishing instead - workflow_dispatch is exempt from the guard.
   workflow_dispatch:
 
 permissions:

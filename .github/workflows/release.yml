@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # dispatch the pages refresh after publishing
 
 jobs:
   release:
@@ -122,3 +123,13 @@ jobs:
             FastExplorer-${{ steps.ver.outputs.version }}-win-x64.zip
             FastExplorer-Setup-*.exe
             SHA256SUMS.txt
+
+      # The release above was created with GITHUB_TOKEN, so its "published"
+      # event cannot start other workflows (GitHub's recursion guard).
+      # workflow_dispatch is exempt from that guard, so point the landing
+      # page at the fresh packages explicitly.
+      - name: Refresh Pages download links
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo ${{ github.repository }}
